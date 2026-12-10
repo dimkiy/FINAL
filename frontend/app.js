@@ -5,6 +5,14 @@ let token = sessionStorage.getItem('portal-token');
 let me = null;
 let snow = null;
 
+const icon = {
+  search: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>',
+  clip: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7"/></svg>',
+  file: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 13h6M9 17h6"/></svg>',
+  sun: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/></svg>',
+  moon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 14A8 8 0 1 1 10 4a6.5 6.5 0 0 0 10 10z"/></svg>'
+};
+
 const titles = {
   home: 'Лента', people: 'Сотрудники', leave: 'Отпуска',
   docs: 'Документы', wiki: 'База знаний', profile: 'Профиль'
@@ -102,8 +110,8 @@ function empty(text) {
   return `<div class="glass empty">${esc(text)}</div>`;
 }
 
-function pageHead(title, text) {
-  return `<header class="page-head"><h1>${esc(title)}</h1><p>${esc(text)}</p></header>`;
+function pageHead(title) {
+  return `<header class="page-head"><h1>${esc(title)}</h1></header>`;
 }
 
 function postCard(post) {
@@ -133,20 +141,20 @@ async function homePage(page) {
   page.innerHTML = `
     <div class="home-layout">
       <section class="feed">
-        ${pageHead('Лента', 'Новости и посты сотрудников')}
+        ${pageHead('Лента')}
 
         <form id="post-form" class="glass composer">
           <div class="composer-top">
             ${avatar(me.name, me.two_name)}
             <div class="inputForm">
-              <input name="name" placeholder="Заголовок поста" minlength="5" maxlength="45" required>
+              <input name="name" placeholder="Заголовок" minlength="5" maxlength="45" required>
             </div>
           </div>
-          <textarea name="description" placeholder="Чем хотите поделиться с коллегами?" maxlength="2000" required></textarea>
+          <textarea name="description" placeholder="Текст" maxlength="2000" required></textarea>
           <div class="composer-bottom">
             <label class="file-button">
               <input name="avatar" type="file" accept="image/*">
-              <span>📎 Фото</span>
+              <span>${icon.clip} Фото</span>
             </label>
             <span id="file-name" class="muted"></span>
             <button class="button-submit" type="submit">Опубликовать</button>
@@ -155,25 +163,25 @@ async function homePage(page) {
         </form>
 
         <div class="post-list">
-          ${posts.length ? posts.map(postCard).join('') : empty('Постов пока нет, напишите первый!')}
+          ${posts.length ? posts.map(postCard).join('') : empty('Постов пока нет')}
         </div>
       </section>
 
       <aside class="rail">
         <section class="glass rail-card">
-          <h2>🎂 Дни рождения</h2>
+          <h2>Дни рождения</h2>
           ${birthdays.length ? `<ul class="rail-list">${birthdays.map(b => `
             <li>
               ${avatar(b.name, b.two_name, 'small')}
               <div>
                 <strong>${esc(fullName(b))}</strong>
-                <small>${b.days_left === 0 ? 'Сегодня!' : `${esc(shortDate(b.next_birthday))}, через ${b.days_left} ${daysWord(b.days_left)}`}</small>
+                <small>${b.days_left === 0 ? 'сегодня' : `${esc(shortDate(b.next_birthday))}, через ${b.days_left} ${daysWord(b.days_left)}`}</small>
               </div>
             </li>`).join('')}</ul>` : '<p class="muted">В ближайший месяц нет</p>'}
         </section>
 
         <section class="glass rail-card">
-          <h2>🏖 Сейчас в отпуске</h2>
+          <h2>В отпуске сегодня</h2>
           ${away.length ? `<ul class="rail-list">${away.map(v => `
             <li>
               ${avatar(v.name, v.two_name, 'small')}
@@ -181,7 +189,7 @@ async function homePage(page) {
                 <strong>${esc(fullName(v))}</strong>
                 <small>до ${esc(shortDate(v.end_date))}</small>
               </div>
-            </li>`).join('')}</ul>` : '<p class="muted">Все на месте</p>'}
+            </li>`).join('')}</ul>` : '<p class="muted">Никого</p>'}
         </section>
       </aside>
     </div>`;
@@ -211,9 +219,9 @@ async function homePage(page) {
 async function peoplePage(page) {
   const departments = await api('/departments');
   page.innerHTML = `
-    ${pageHead('Сотрудники', 'Справочник сотрудников компании')}
+    ${pageHead('Сотрудники')}
     <div class="glass filters">
-      <div class="inputForm"><span aria-hidden="true">⌕</span>
+      <div class="inputForm">${icon.search}
         <input id="people-search" type="search" placeholder="Имя или фамилия"></div>
       <select id="people-job" aria-label="Подразделение">
         <option value="">Все подразделения</option>
@@ -260,7 +268,7 @@ async function showPerson(id) {
 async function leavePage(page) {
   const [vacations, departments] = await Promise.all([api('/vacations'), api('/departments')]);
   page.innerHTML = `
-    ${pageHead('Отпуска', 'График отпусков сотрудников')}
+    ${pageHead('Отпуска')}
     <div class="glass filters">
       <select id="leave-job" aria-label="Подразделение">
         <option value="">Все подразделения</option>
@@ -285,9 +293,9 @@ async function leavePage(page) {
 
 async function docsPage(page) {
   page.innerHTML = `
-    ${pageHead('Документы', 'Каталог документов компании')}
+    ${pageHead('Документы')}
     <div class="glass filters">
-      <div class="inputForm"><span aria-hidden="true">⌕</span>
+      <div class="inputForm">${icon.search}
         <input id="docs-search" type="search" placeholder="Название или текст документа"></div>
     </div>
     <div id="docs-list" class="row-list"></div>`;
@@ -297,7 +305,7 @@ async function docsPage(page) {
     const docs = await api(`/documents${text ? `?search=${encodeURIComponent(text)}` : ''}`);
     $('#docs-list').innerHTML = docs.length ? docs.map(d => `
       <button class="glass row enter" data-doc="${d.id}">
-        <span class="avatar doc-icon" aria-hidden="true">📄</span>
+        <span class="avatar doc-icon">${icon.file}</span>
         <div class="row-main"><strong>${esc(d.name)}</strong>
           <small>${esc(fullName({ name: d.author_name, two_name: d.author_two_name }))}</small></div>
       </button>`).join('') : empty('Документов не нашли');
@@ -311,7 +319,7 @@ async function docsPage(page) {
 async function wikiPage(page) {
   const [categories, articles] = await Promise.all([api('/wiki/categories'), api('/wiki/articles')]);
   page.innerHTML = `
-    ${pageHead('База знаний', 'Инструкции и статьи для сотрудников')}
+    ${pageHead('База знаний')}
     <div class="chips" id="wiki-chips">
       <button class="chip" aria-pressed="true" data-category="">Все</button>
       ${categories.map(c => `<button class="chip" aria-pressed="false" data-category="${c.id}">
@@ -345,7 +353,6 @@ async function profilePage(page) {
     api('/posts')
   ]);
   const myPosts = posts.filter(p => p.author_id === me.id);
-  const totalDays = vacations.reduce((sum, v) => sum + v.days, 0);
 
   page.innerHTML = `
     <section class="glass profile-hero enter">
@@ -354,12 +361,7 @@ async function profilePage(page) {
         <h1>${esc(fullName(card))}</h1>
         <p><span class="badge">${esc(card.role_name)}</span> ${esc(card.job_name)}</p>
       </div>
-      <div class="profile-stats">
-        <div><strong>${myPosts.length}</strong><small>${plural(myPosts.length, 'пост', 'поста', 'постов')}</small></div>
-        <div><strong>${vacations.length}</strong><small>${plural(vacations.length, 'отпуск', 'отпуска', 'отпусков')}</small></div>
-        <div><strong>${totalDays}</strong><small>${daysWord(totalDays)} отдыха</small></div>
-      </div>
-    </section>
+</section>
 
     <div class="profile-grid">
       <section class="glass panel">
@@ -493,7 +495,7 @@ function snowOptions() {
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   localStorage.setItem('wampus-theme', theme);
-  $('#theme').textContent = theme === 'dark' ? '☀' : '☾';
+  $('#theme').innerHTML = theme === 'dark' ? icon.sun : icon.moon;
   $('#theme').title = theme === 'dark' ? 'Светлая тема' : 'Тёмная тема';
   $('#theme').setAttribute('aria-label', $('#theme').title);
   snow?.set(snowOptions());
@@ -595,8 +597,12 @@ async function render() {
     if (link.hash === `#${route}`) link.setAttribute('aria-current', 'page');
     else link.removeAttribute('aria-current');
   });
-  const active = $('#nav [aria-current="page"]');
-  $('#nav').scrollLeft = active.offsetLeft - $('#nav').offsetLeft - 12;
+  const nav = $('#nav');
+  const active = nav.querySelector('[aria-current="page"]');
+  const left = active.offsetLeft - nav.offsetLeft;
+  if (left < nav.scrollLeft || left + active.offsetWidth > nav.scrollLeft + nav.clientWidth) {
+    nav.scrollLeft = left - 12;
+  }
 
   const page = $('#page');
   page.innerHTML = '<div class="glass empty">Загрузка…</div>';

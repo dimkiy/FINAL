@@ -6,23 +6,41 @@ from datetime import date, datetime
 import hashlib
 import secrets
 from pydantic import BaseModel, EmailStr, SecretStr, Field
+from test_data import (
+    TEST_PASSWORD, TEST_USERS, TEST_APPLICATIONS, TEST_VACATIONS,
+    TEST_DOCUMENTS, TEST_WIKI_CATEGORIES, TEST_WIKI_ARTICLES
+)
 
-app = FastAPI()
+app = FastAPI(
+    title="Корпоративный портал АО «Экология»",
+    description="Backend портала: сотрудники, отпуска, документы, база знаний и поиск",
+    version="1.0",
+    openapi_tags=[
+        {"name": "Вход и профиль", "description": "Регистрация, вход по почте и паролю, свой профиль"},
+        {"name": "Панель CEO", "description": "Заявки на регистрацию и смена должностей. Только для CEO"},
+        {"name": "Сотрудники", "description": "Справочник сотрудников, карточки и дни рождения"},
+        {"name": "Отпуска", "description": "График отпусков с фильтрами"},
+        {"name": "Документы", "description": "Каталог документов: просмотр, поиск, редактирование"},
+        {"name": "База знаний (Wiki)", "description": "Категории, статьи и история изменений"},
+        {"name": "Поиск", "description": "Единый поиск по сотрудникам, документам и статьям"},
+        {"name": "Посты", "description": "Посты сотрудников"},
+        {"name": "Справочники", "description": "Списки должностей и подразделений для форм и фильтров"},
+    ]
+)
 
 users = []
 posts = []
-applications = []  # заявки на регистрацию, ждут решения CEO
+applications = []
 documents = []
-vacations = []  # график отпусков
-wiki_categories = []  # категории базы знаний
-wiki_articles = []    # статьи базы знаний
-wiki_history = []     # прошлые версии статей (история изменений)
-tokens = {}  # токен входа -> id пользователя
+vacations = []
+wiki_categories = []
+wiki_articles = []
+wiki_history = []
+tokens = {}
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
 
-# Пароли храним только в виде хеша с солью
 def hash_password(password: str) -> str:
     salt = secrets.token_hex(16)
     digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt.encode(), 100_000).hex()
@@ -35,7 +53,6 @@ def verify_password(password: str, stored: str) -> bool:
     return secrets.compare_digest(check, digest)
 
 
-# Текущий пользователь по токену из заголовка Authorization: Bearer <токен>
 def get_current_user(token: str = Depends(oauth2_scheme)):
     user = get_user_or_none(tokens.get(token))
     if user is not None:
@@ -47,14 +64,12 @@ def get_current_user(token: str = Depends(oauth2_scheme)):
     )
 
 
-# Функция проверки должности
 def check_ceo(user: dict = Depends(get_current_user)):
     if user["role"] != "CEO":
         raise HTTPException(status_code=403, detail="Доступно только для CEO")
     return user
 
 
-# Пользователь по id или None, если его нет (для подстановки имён в ответы)
 def get_user_or_none(user_id: int):
     return next((u for u in users if u["id"] == user_id), None)
 
@@ -72,19 +87,15 @@ def find_vacation(vacation_id: int):
             return vacation
     raise HTTPException(status_code=404, detail="Отпуск не найден")
 
-# Последний выданный id для каждого списка: "documents" -> 4 и т.д.
 last_ids = {}
 
 
-# Следующий id. Не повторяется даже после удаления, потому что счётчик только растёт
-# (у len + 1 и max + 1 после удаления id могут повториться)
 def next_id(name: str, items: list) -> int:
     last = max([last_ids.get(name, 0)] + [item["id"] for item in items])
     last_ids[name] = last + 1
     return last + 1
 
 
-# Может ли пользователь менять/удалять запись: автор или CEO
 def check_owner_or_ceo(item: dict, user: dict, what: str):
     if item["author_id"] != user["id"] and user["role"] != "CEO":
         raise HTTPException(
@@ -119,6 +130,7 @@ def find_application(application_id: int):
         if application["id"] == application_id and application["status"] == "pending":
             return application
     raise HTTPException(status_code=404, detail="Заявка не найдена")
+
 
 class Position(str, Enum):
     CEO = "CEO"
@@ -190,20 +202,18 @@ class Registration(BaseModel):
     phone_number: str = Field(..., pattern=r"^\+?\d{10,15}$")
     email: EmailStr
     password: SecretStr = Field(..., min_length=4, max_length=64)
-    birth_day: date   # дата рождения в формате ГГГГ-ММ-ДД, например "1995-03-14"
+    birth_day: date
 
 
-# Что CEO выдаёт сотруднику при одобрении заявки или смене должности
 class RoleAssignment(BaseModel):
     role: Position
     job: Department
 
 
-# Отпуск: даты в формате ГГГГ-ММ-ДД, например "2026-07-01"
 class AddVacation(BaseModel):
     start_date: date
     end_date: date
-    user_id: int | None = None   # кому отпуск; не указан — себе. Другим может ставить только CEO
+    user_id: int | None = None
 
 
 class AddPost(BaseModel):
@@ -211,13 +221,12 @@ class AddPost(BaseModel):
     avatar: UploadFile
     description: str
 
-# id документа и автор назначаются сервером, клиент присылает только содержимое
+
 class AddDocuments(BaseModel):
     name: str
     content: str
 
 
-# Редактирование документа: присылаются только поля, которые меняются
 class EditDocument(BaseModel):
     name: str | None = None
     content: str | None = None
@@ -233,15 +242,13 @@ class AddWikiArticle(BaseModel):
     category_id: int
 
 
-# Редактирование статьи: присылаются только поля, которые меняются
 class EditWikiArticle(BaseModel):
     title: str | None = Field(None, min_length=2, max_length=150)
     content: str | None = None
     category_id: int | None = None
 
 
-# Регистрация сотрудника: создаёт заявку, которую одобряет CEO
-@app.post("/register", status_code=status.HTTP_201_CREATED)
+@app.post("/register", status_code=status.HTTP_201_CREATED, tags=["Вход и профиль"])
 def register_employee(registration: Registration):
     email = registration.email.lower()
 
@@ -290,8 +297,7 @@ def register_employee(registration: Registration):
     }
 
 
-# Заявки в профиле CEO
-@app.get("/ceo/applications")
+@app.get("/ceo/applications", tags=["Панель CEO"])
 def get_applications(ceo: dict = Depends(check_ceo)):
     return [
         {
@@ -306,8 +312,7 @@ def get_applications(ceo: dict = Depends(check_ceo)):
     ]
 
 
-# CEO одобряет заявку и выдаёт должность и отдел
-@app.post("/ceo/applications/{application_id}/approve", status_code=status.HTTP_201_CREATED)
+@app.post("/ceo/applications/{application_id}/approve", status_code=status.HTTP_201_CREATED, tags=["Панель CEO"])
 def approve_application(
     application_id: int,
     assignment: RoleAssignment,
@@ -342,16 +347,14 @@ def approve_application(
     }
 
 
-# CEO отклоняет заявку
-@app.post("/ceo/applications/{application_id}/reject")
+@app.post("/ceo/applications/{application_id}/reject", tags=["Панель CEO"])
 def reject_application(application_id: int, ceo: dict = Depends(check_ceo)):
     application = find_application(application_id)
     application["status"] = "rejected"
     return {"message": "Заявка отклонена"}
 
 
-# CEO меняет должность и отдел уже работающему сотруднику
-@app.patch("/ceo/users/{user_id}/role")
+@app.patch("/ceo/users/{user_id}/role", tags=["Панель CEO"])
 def change_role(user_id: int, assignment: RoleAssignment, ceo: dict = Depends(check_ceo)):
     user = find_user(user_id)
     if user["id"] == ceo["id"] and assignment.role != Position.CEO:
@@ -368,8 +371,7 @@ def change_role(user_id: int, assignment: RoleAssignment, ceo: dict = Depends(ch
     }
 
 
-# Вход по почте и паролю, возвращает токен
-@app.post("/login")
+@app.post("/login", tags=["Вход и профиль"])
 def login(form: OAuth2PasswordRequestForm = Depends()):
     email = form.username.lower()
     for user in users:
@@ -386,21 +388,18 @@ def login(form: OAuth2PasswordRequestForm = Depends()):
     raise HTTPException(status_code=401, detail="Неверная почта или пароль")
 
 
-# Выход: токен перестаёт действовать
-@app.post("/logout")
+@app.post("/logout", tags=["Вход и профиль"])
 def logout(token: str = Depends(oauth2_scheme)):
     tokens.pop(token, None)
     return {"message": "Вы вышли из системы"}
 
 
-# Свой профиль
-@app.get("/me")
+@app.get("/me", tags=["Вход и профиль"])
 def get_me(user: dict = Depends(get_current_user)):
     return {key: value for key, value in user.items() if key != "password"}
 
 
-# Получение всех должностей
-@app.get("/positions/get_positions")
+@app.get("/positions", tags=["Справочники"])
 def get_positions():
     return [
         {"value": pos.value, "label": POSITION_LABELS[pos]}
@@ -408,15 +407,14 @@ def get_positions():
     ]
 
 
-# Получение всех подразделений (для фильтров на клиенте)
-@app.get("/departments")
+@app.get("/departments", tags=["Справочники"])
 def get_departments():
     return [
         {"value": dep.value, "label": DEPARTMENT_LABELS[dep]}
         for dep in Department
     ]
 
-# Отпуск для ответа клиенту: с именем, фамилией и подразделением сотрудника из профиля
+
 def vacation_with_user(vacation: dict) -> dict:
     user = get_user_or_none(vacation["user_id"])
     return {
@@ -428,7 +426,8 @@ def vacation_with_user(vacation: dict) -> dict:
         "job_name": DEPARTMENT_LABELS[Department(user["job"])] if user else None
     }
 
-@app.get("/vacations")
+
+@app.get("/vacations", tags=["Отпуска"])
 def get_vacations(
     user_id: int | None = None,
     job: Department | None = None,
@@ -450,7 +449,7 @@ def get_vacations(
     return sorted(result, key=lambda v: v["start_date"])
 
 
-@app.post("/vacations", status_code=status.HTTP_201_CREATED)
+@app.post("/vacations", status_code=status.HTTP_201_CREATED, tags=["Отпуска"])
 def add_vacation(vacation: AddVacation, current_user: dict = Depends(get_current_user)):
     user_id = vacation.user_id or current_user["id"]
 
@@ -487,8 +486,12 @@ def add_vacation(vacation: AddVacation, current_user: dict = Depends(get_current
     return vacation_with_user(new_vacation)
 
 
-# Удалить отпуск (свой или любой, если ты CEO)
-@app.delete("/vacations/{vacation_id}")
+@app.get("/vacations/{vacation_id}", tags=["Отпуска"])
+def get_vacation(vacation_id: int, current_user: dict = Depends(get_current_user)):
+    return vacation_with_user(find_vacation(vacation_id))
+
+
+@app.delete("/vacations/{vacation_id}", tags=["Отпуска"])
 def delete_vacation(vacation_id: int, current_user: dict = Depends(get_current_user)):
     vacation = find_vacation(vacation_id)
 
@@ -501,7 +504,8 @@ def delete_vacation(vacation_id: int, current_user: dict = Depends(get_current_u
     vacations.remove(vacation)
     return {"message": "Отпуск удалён"}
 
-@app.get("/users")
+
+@app.get("/users", tags=["Сотрудники"])
 def get_users(
     search: str | None = None,
     job: Department | None = None,
@@ -524,6 +528,25 @@ def get_users(
         for u in result
     ]
 
+
+@app.get("/users/{user_id}", tags=["Сотрудники"])
+def get_user_card(user_id: int, current_user: dict = Depends(get_current_user)):
+    user = find_user(user_id)
+
+    return {
+        "id": user["id"],
+        "name": user["name"],
+        "two_name": user["two_name"],
+        "phone_number": user["phone_number"],
+        "email": user["email"],
+        "birth_day": user["birth_day"],
+        "role": user["role"],
+        "role_name": POSITION_LABELS[Position(user["role"])],
+        "job": user["job"],
+        "job_name": DEPARTMENT_LABELS[Department(user["job"])]
+    }
+
+
 def with_author(item: dict) -> dict:
     author = get_user_or_none(item["author_id"])
     return {
@@ -533,13 +556,13 @@ def with_author(item: dict) -> dict:
     }
 
 
-@app.post("/posts/", status_code=status.HTTP_201_CREATED)
+@app.post("/posts", status_code=status.HTTP_201_CREATED, tags=["Посты"])
 def add_post(
     post: Annotated[AddPost, Form()],
     user: dict = Depends(get_current_user)
 ):
     new_post = {
-        "id": len(posts) + 1,
+        "id": next_id("posts", posts),
         "name": post.name,
         "description": post.description,
         "avatar": post.avatar.filename,
@@ -550,11 +573,13 @@ def add_post(
 
     return with_author(new_post)
 
-@app.get("/posts/")
+
+@app.get("/posts", tags=["Посты"])
 def get_posts():
     return [with_author(p) for p in posts]
 
-@app.post("/add_documents", status_code=status.HTTP_201_CREATED)
+
+@app.post("/documents", status_code=status.HTTP_201_CREATED, tags=["Документы"])
 def add_documents(
     document: AddDocuments,
     current_user: dict = Depends(get_current_user)
@@ -570,9 +595,8 @@ def add_documents(
 
     return with_author(new_document)
 
-# Каталог документов с поиском по названию и тексту и фильтром по автору
-# Примеры: /documents?search=отпуск, /documents?author_id=1, /documents?search=правила&author_id=1
-@app.get("/documents")
+
+@app.get("/documents", tags=["Документы"])
 def get_documents(
     search: str | None = None,
     author_id: int | None = None,
@@ -592,15 +616,15 @@ def get_documents(
 
     return [with_author(d) for d in result]
 
-@app.get("/documents/{document_id}")
+
+@app.get("/documents/{document_id}", tags=["Документы"])
 def see_documents(document_id: int, current_user: dict = Depends(get_current_user)):
     document = find_document(document_id)
 
     return with_author(document)
 
 
-# Редактировать документ (автор или CEO)
-@app.patch("/documents/{document_id}")
+@app.patch("/documents/{document_id}", tags=["Документы"])
 def edit_document(
     document_id: int,
     changes: EditDocument,
@@ -617,8 +641,7 @@ def edit_document(
     return with_author(document)
 
 
-# Удалить документ (автор или CEO)
-@app.delete("/documents/{document_id}")
+@app.delete("/documents/{document_id}", tags=["Документы"])
 def delete_document(document_id: int, current_user: dict = Depends(get_current_user)):
     document = find_document(document_id)
     check_owner_or_ceo(document, current_user, "документы")
@@ -626,32 +649,7 @@ def delete_document(document_id: int, current_user: dict = Depends(get_current_u
     documents.remove(document)
     return {"message": "Документ удалён"}
 
-@app.get("/users/{user_id}")
-def get_user_card(user_id: int, current_user: dict = Depends(get_current_user)):
-    user = find_user(user_id)
 
-    return {
-        "id": user["id"],
-        "name": user["name"],
-        "two_name": user["two_name"],
-        "phone_number": user["phone_number"],
-        "email": user["email"],
-        "birth_day": user["birth_day"],
-        "role": user["role"],
-        "role_name": POSITION_LABELS[Position(user["role"])],
-        "job": user["job"],
-        "job_name": DEPARTMENT_LABELS[Department(user["job"])]
-    }
-
-# Просмотр одного отпуска
-@app.get("/vacations/{vacation_id}")
-def get_vacation(vacation_id: int, current_user: dict = Depends(get_current_user)):
-    return vacation_with_user(find_vacation(vacation_id))
-
-
-# ======================= База знаний (Wiki) =======================
-
-# Статья для ответа клиенту: с названием категории, автором и последним редактором
 def article_with_details(article: dict) -> dict:
     category = next((c for c in wiki_categories if c["id"] == article["category_id"]), None)
     editor = get_user_or_none(article["editor_id"])
@@ -663,8 +661,7 @@ def article_with_details(article: dict) -> dict:
     }
 
 
-# Все категории с количеством статей в каждой
-@app.get("/wiki/categories")
+@app.get("/wiki/categories", tags=["База знаний (Wiki)"])
 def get_wiki_categories(current_user: dict = Depends(get_current_user)):
     return [
         {
@@ -675,8 +672,7 @@ def get_wiki_categories(current_user: dict = Depends(get_current_user)):
     ]
 
 
-# Создать категорию
-@app.post("/wiki/categories", status_code=status.HTTP_201_CREATED)
+@app.post("/wiki/categories", status_code=status.HTTP_201_CREATED, tags=["База знаний (Wiki)"])
 def add_wiki_category(category: AddWikiCategory, current_user: dict = Depends(get_current_user)):
     if any(c["name"].lower() == category.name.lower() for c in wiki_categories):
         raise HTTPException(status_code=400, detail="Такая категория уже есть")
@@ -686,7 +682,7 @@ def add_wiki_category(category: AddWikiCategory, current_user: dict = Depends(ge
     return new_category
 
 
-@app.get("/wiki/articles")
+@app.get("/wiki/articles", tags=["База знаний (Wiki)"])
 def get_wiki_articles(
     category_id: int | None = None,
     search: str | None = None,
@@ -707,14 +703,12 @@ def get_wiki_articles(
     return [article_with_details(a) for a in result]
 
 
-# Просмотр одной статьи
-@app.get("/wiki/articles/{article_id}")
+@app.get("/wiki/articles/{article_id}", tags=["База знаний (Wiki)"])
 def get_wiki_article(article_id: int, current_user: dict = Depends(get_current_user)):
     return article_with_details(find_wiki_article(article_id))
 
 
-# Создать статью
-@app.post("/wiki/articles", status_code=status.HTTP_201_CREATED)
+@app.post("/wiki/articles", status_code=status.HTTP_201_CREATED, tags=["База знаний (Wiki)"])
 def add_wiki_article(article: AddWikiArticle, current_user: dict = Depends(get_current_user)):
     find_wiki_category(article.category_id)
 
@@ -734,8 +728,7 @@ def add_wiki_article(article: AddWikiArticle, current_user: dict = Depends(get_c
     return article_with_details(new_article)
 
 
-# Редактировать статью (любой вошедший). Прошлая версия сохраняется в историю
-@app.patch("/wiki/articles/{article_id}")
+@app.patch("/wiki/articles/{article_id}", tags=["База знаний (Wiki)"])
 def edit_wiki_article(
     article_id: int,
     changes: EditWikiArticle,
@@ -746,7 +739,6 @@ def edit_wiki_article(
     if changes.category_id is not None:
         find_wiki_category(changes.category_id)
 
-    # сохраняем текущую версию, пока не изменили
     wiki_history.append({
         "id": next_id("wiki_history", wiki_history),
         "article_id": article["id"],
@@ -772,8 +764,7 @@ def edit_wiki_article(
     return article_with_details(article)
 
 
-# История изменений статьи: все прошлые версии, от новых к старым
-@app.get("/wiki/articles/{article_id}/history")
+@app.get("/wiki/articles/{article_id}/history", tags=["База знаний (Wiki)"])
 def get_wiki_article_history(article_id: int, current_user: dict = Depends(get_current_user)):
     find_wiki_article(article_id)
 
@@ -790,8 +781,7 @@ def get_wiki_article_history(article_id: int, current_user: dict = Depends(get_c
     return sorted(result, key=lambda h: h["version"], reverse=True)
 
 
-# Удалить статью вместе с историей (автор или CEO)
-@app.delete("/wiki/articles/{article_id}")
+@app.delete("/wiki/articles/{article_id}", tags=["База знаний (Wiki)"])
 def delete_wiki_article(article_id: int, current_user: dict = Depends(get_current_user)):
     article = find_wiki_article(article_id)
     check_owner_or_ceo(article, current_user, "статьи")
@@ -799,6 +789,7 @@ def delete_wiki_article(article_id: int, current_user: dict = Depends(get_curren
     wiki_articles.remove(article)
     wiki_history[:] = [h for h in wiki_history if h["article_id"] != article_id]
     return {"message": "Статья удалена"}
+
 
 def next_birthday(birth_day: date, today: date) -> date:
     def in_year(year: int) -> date:
@@ -813,9 +804,7 @@ def next_birthday(birth_day: date, today: date) -> date:
     return birthday
 
 
-# Ближайшие дни рождения сотрудников, от ближайшего к дальнему
-# Примеры: /birthdays (на 30 дней вперёд), /birthdays?days=7, /birthdays?days=0 (только сегодня)
-@app.get("/birthdays")
+@app.get("/birthdays", tags=["Сотрудники"])
 def get_birthdays(days: int = 30, current_user: dict = Depends(get_current_user)):
     if not 0 <= days <= 366:
         raise HTTPException(
@@ -836,16 +825,13 @@ def get_birthdays(days: int = 30, current_user: dict = Depends(get_current_user)
                 "job_name": DEPARTMENT_LABELS[Department(user["job"])],
                 "birth_day": user["birth_day"],
                 "next_birthday": birthday,
-                "days_left": days_left,          # 0 — сегодня
-                "turns": birthday.year - user["birth_day"].year   # сколько исполнится
+                "days_left": days_left,
+                "turns": birthday.year - user["birth_day"].year
             })
 
     return sorted(result, key=lambda b: b["days_left"])
 
 
-# ======================= Единый поиск =======================
-
-# Кусок текста вокруг найденного слова, чтобы показать его в результатах поиска
 def snippet(text: str, query: str, width: int = 40) -> str:
     pos = text.lower().find(query)
     if pos == -1:
@@ -855,9 +841,7 @@ def snippet(text: str, query: str, width: int = 40) -> str:
     return ("…" if start > 0 else "") + text[start:end] + ("…" if end < len(text) else "")
 
 
-# Поиск сразу по сотрудникам, документам и статьям Wiki
-# Пример: /search?q=отпуск
-@app.get("/search")
+@app.get("/search", tags=["Поиск"])
 def search_all(q: str, current_user: dict = Depends(get_current_user)):
     text = q.strip().lower()
     if len(text) < 2:
@@ -911,16 +895,6 @@ def search_all(q: str, current_user: dict = Depends(get_current_user)):
     }
 
 
-# ======================= Тестовые данные =======================
-# Сами данные лежат в test_data.py, здесь они только загружаются в списки
-# Вход за CEO: ceo@ecology.ru / 1234
-
-from test_data import (
-    TEST_PASSWORD, TEST_USERS, TEST_APPLICATIONS, TEST_VACATIONS,
-    TEST_DOCUMENTS, TEST_WIKI_CATEGORIES, TEST_WIKI_ARTICLES
-)
-
-
 def seed_test_data():
     for i, user in enumerate(TEST_USERS, start=1):
         users.append({"id": i, **user, "password": hash_password(TEST_PASSWORD)})
@@ -953,8 +927,7 @@ def seed_test_data():
             "updated_at": now
         })
 
-    # Запоминаем занятые id, чтобы новые записи их не повторили даже после удаления
-    for name, items in [("users", users), ("applications", applications),
+    for name, items in [("users", users), ("applications", applications), ("posts", posts),
                         ("documents", documents), ("vacations", vacations),
                         ("wiki_categories", wiki_categories), ("wiki_articles", wiki_articles)]:
         last_ids[name] = max((item["id"] for item in items), default=0)

@@ -1,13 +1,7 @@
-# Тестовые данные портала. Загружаются в main.py при каждом запуске сервера.
-# У всех тестовых сотрудников пароль TEST_PASSWORD.
-# Вход за CEO: ceo@ecology.ru / 1234
-
 from datetime import date
 
 TEST_PASSWORD = "1234"
 
-# Сотрудники. id назначаются по порядку: первый в списке получает id 1 и т.д.
-# Первый сотрудник — CEO
 TEST_USERS = [
     {"name": "Андрей", "two_name": "Соколов", "role": "CEO", "job": "executive",
      "phone_number": "+79170000001", "email": "ceo@ecology.ru", "birth_day": date(1978, 4, 12)},
@@ -27,13 +21,11 @@ TEST_USERS = [
      "phone_number": "+79170000008", "email": "morozov@ecology.ru", "birth_day": date(1994, 5, 25)},
 ]
 
-# Заявки, которые ждут решения CEO, чтобы на защите было что одобрить
 TEST_APPLICATIONS = [
     {"name": "Павел", "two_name": "Лебедев", "phone_number": "+79170000009",
      "email": "lebedev@ecology.ru", "birth_day": date(1999, 11, 8)},
 ]
 
-# Отпуска: user_id — id сотрудника из TEST_USERS (по порядку, начиная с 1)
 TEST_VACATIONS = [
     {"user_id": 2, "start_date": date(2026, 12, 22), "end_date": date(2027, 1, 9)},
     {"user_id": 3, "start_date": date(2027, 1, 12), "end_date": date(2027, 1, 25)},
@@ -45,7 +37,6 @@ TEST_VACATIONS = [
     {"user_id": 1, "start_date": date(2027, 8, 2), "end_date": date(2027, 8, 15)},
 ]
 
-# Документы: author_id — id сотрудника из TEST_USERS
 TEST_DOCUMENTS = [
     {"name": "Правила внутреннего трудового распорядка",
      "content": "Рабочий день с 9:00 до 18:00, обед с 13:00 до 14:00.", "author_id": 1},
@@ -57,11 +48,8 @@ TEST_DOCUMENTS = [
      "content": "Перед началом работы проверьте исправность оборудования.", "author_id": 5},
 ]
 
-# Категории Wiki. id назначаются по порядку, начиная с 1
 TEST_WIKI_CATEGORIES = ["Для новичков", "Разработка", "HR и кадры"]
 
-# Статьи Wiki: category_id — номер категории из TEST_WIKI_CATEGORIES (с 1),
-# author_id — id сотрудника из TEST_USERS
 TEST_WIKI_ARTICLES = [
     {"title": "Первый рабочий день",
      "content": "Получите пропуск на ресепшене и ноутбук у отдела инфраструктуры.",

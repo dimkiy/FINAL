@@ -6,18 +6,41 @@ const recordFields = {
   posts: {title:'Заголовок', body:'Текст публикации'}
 };
 
+let postCarousel = null;
+
+function postSlide(p, i) {
+  const art = isImage(p.file)
+    ? `<img src="${esc(p.file.data)}" alt="" draggable="false">`
+    : '<span class="story-art" aria-hidden="true"><i></i><i></i><i></i></span>';
+  return `<article class="post-slide" data-tone="${i % 3}">
+    <div class="post-slide__art">${art}</div>
+    <div class="post-slide__copy">
+      <small>${esc(dateRu(p.date))} · ${esc(p.author)}</small>
+      <strong>${esc(p.title)}</strong>
+      <p>${esc(p.body)}</p>
+      <button type="button" class="post-slide__open" data-record="posts/${esc(p.id)}">Читать полностью</button>
+    </div>
+  </article>`;
+}
+
 function newsFeed() {
-  return `<section class="news-feed"><h2>Посты компании</h2>${management('posts')}
-    <div class="story-grid">${db.posts.map((p,i)=>`
-      <article class="story-card" data-tone="${i%3}">
-        <button class="story-open" data-record="posts/${esc(p.id)}">
-          ${isImage(p.file)
-            ? `<span class="story-art story-photo"><img src="${esc(p.file.data)}" alt=""></span>`
-            : '<span class="story-art" aria-hidden="true"><i></i><i></i><i></i></span>'}
-          <span class="story-copy"><small>${esc(dateRu(p.date))} · ${esc(p.author)}</small>
-          <strong>${esc(p.title)}</strong><span>${esc(p.body)}</span></span>
-        </button>${management('posts',p.id)}
-      </article>`).join('') || '<p>Публикаций пока нет.</p>'}</div></section>`;
+  return `<section class="news-feed">
+    <header class="news-head"><h2>Посты компании</h2>${management('posts')}</header>
+    ${db.posts.length ? '<div id="post-carousel"></div>' : '<p>Публикаций пока нет.</p>'}
+  </section>`;
+}
+
+function mountPosts() {
+  postCarousel?.destroy();
+  postCarousel = null;
+  const host = $('#post-carousel');
+  if (!host) return;
+  const narrow = host.clientWidth < 640;
+  postCarousel = window.Carousel(host, db.posts.map(postSlide), {
+    baseWidth: 980, aspectRatio: narrow ? 0.78 : 2.2, gap: 18, radius: 16, effect: 'tilt',
+    indicator: 'bars', arrows: true, autoplay: true, autoplayDelay: 6000, pauseOnHover: true,
+    loop: true, label: 'Посты компании'
+  });
 }
 const uploads = {posts:'image/*', docs:''};
 
@@ -37,46 +60,150 @@ function management(type,id='') {
     ${id?`<button data-remove="${type}" data-id="${esc(id)}">Удалить</button>`:''}</div>`;
 }
 
-function listRows(type, rows) {
-  return rows.map(r=>entry(type,r)).join('') || '<p>Записей нет.</p>';
+function plural(n, one, few, many) {
+  const tail = n % 10, tens = n % 100;
+  if (tail === 1 && tens !== 11) return one;
+  if (tail >= 2 && tail <= 4 && (tens < 12 || tens > 14)) return few;
+  return many;
+}
+
+function pageHead(title, text = '', actions = '') {
+  return `<header class="page-head">
+    <div><h1>${esc(title)}</h1>${text ? `<p>${esc(text)}</p>` : ''}</div>
+    ${actions}
+  </header>`;
+}
+
+function emptyState(title, text) {
+  return `<div class="empty-state"><b>${esc(title)}</b><p>${esc(text)}</p></div>`;
+}
+
+function photoOf(p, className) {
+  return `<span class="${className}">${p.avatar ? `<img src="${esc(p.avatar)}" alt="">` : esc(initialsOf(p.name))}</span>`;
 }
 
 function notices() {
-  const messages=[];
+  const items=[];
   for(let offset=0;offset<=7;offset++){
     const date=new Date();
     date.setDate(date.getDate()+offset);
     const iso=localDate(date);
-    for(const p of db.people.filter(p=>p.birthday===iso.slice(5))) messages.push(dateRu(iso)+' · День рождения — '+p.name);
-    for(const l of db.leave.filter(l=>l.start===iso)) messages.push(dateRu(iso)+' · Начало отпуска — '+titleOf('leave',l));
+    for(const p of db.people.filter(p=>p.birthday===iso.slice(5))) items.push({iso,kind:'birthday',text:'День рождения — '+p.name});
+    for(const l of db.leave.filter(l=>l.start===iso)) items.push({iso,kind:'leave',text:'Начало отпуска — '+titleOf('leave',l)});
   }
-  return messages.map(m=>`<p>${esc(m)}</p>`).join('') || '<p>На ближайшие семь дней событий нет.</p>';
+  if(!items.length) return emptyState('Всё спокойно','На ближайшие семь дней событий нет.');
+  return `<ul class="notice-list">${items.map(n=>`<li data-kind="${n.kind}">
+    <time datetime="${n.iso}"><b>${Number(n.iso.slice(8))}</b>${new Date(n.iso+'T12:00:00').toLocaleDateString('ru-RU',{month:'short'})}</time>
+    <span>${esc(n.text)}</span></li>`).join('')}</ul>`;
+}
+
+function peopleGrid() {
+  const departments=[...new Set(db.people.map(p=>p.department))];
+  return pageHead('Сотрудники',`${db.people.length} ${plural(db.people.length,'человек','человека','человек')} · ${departments.length} ${plural(departments.length,'подразделение','подразделения','подразделений')}`,management('people'))+
+    `<div class="person-grid">${db.people.map(p=>`<button class="person-tile" data-record="people/${esc(p.id)}">
+      ${photoOf(p,'person-tile__photo')}
+      <b>${esc(p.name)}</b>
+      <small>${esc(p.job)}</small>
+      <span class="person-tile__dept">${esc(p.department)}</span>
+    </button>`).join('')}</div>`;
+}
+
+function leaveView() {
+  const rows=db.leave.filter(l=>!department || person(l.personId)?.department===department)
+    .sort((a,b)=>a.start.localeCompare(b.start));
+  return pageHead('Отпуска','Кто и когда отсутствует',management('leave'))+
+    `<div class="page-grid page-grid--leave">
+      <section class="leave-widget" id="leave-widget">${vacationWidget()}</section>
+      <section class="card"><h2>График по сотрудникам<span class="count">${rows.length}</span></h2>
+        <div class="resource-list">${rows.map(l=>entry('leave',l)).join('') || '<p>Отпусков нет.</p>'}</div>
+      </section>
+    </div>`;
+}
+
+function profileView() {
+  const me=person(user.personId);
+  const myLeave=db.leave.filter(l=>l.personId===me.id).sort((a,b)=>a.start.localeCompare(b.start));
+  const saved=favorites().length;
+  const fact=(label,value)=>value?`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`:'';
+  return `<section class="profile-hero">
+      ${photoOf(me,'profile-hero__photo')}
+      <div class="profile-hero__text">
+        <span class="sheet-kicker">${user.admin?'Администратор':'Сотрудник'}</span>
+        <h1>${esc(me.name)}</h1>
+        <p>${esc(me.job)} · ${esc(me.department)}</p>
+      </div>
+      <dl class="sheet-facts">
+        ${fact('Почта',me.email)}${fact('Телефон',me.phone)}${fact('День рождения',me.birthday?me.birthday.split('-').reverse().join('.'):'')}
+      </dl>
+    </section>
+    <div class="page-grid">
+      ${user.admin?applicationsPanel():''}
+      <section class="card"><h2>Мои отпуска<span class="count">${myLeave.length}</span></h2>
+        <div class="resource-list">${myLeave.map(l=>entry('leave',l)).join('') || '<p>Отпусков не запланировано.</p>'}</div>
+      </section>
+      <section class="card"><h2>Уведомления</h2>${notices()}</section>
+      <a class="card stat-card" href="#favorites">
+        <span class="stat-card__value">${saved}</span>
+        <span>${plural(saved,'материал','материала','материалов')} в избранном</span>
+        <small>Открыть избранное →</small>
+      </a>
+    </div>`;
 }
 
 function portalSection(type) {
   if(type==='home') return dashboard();
-  if(type==='people') return '<h1>Сотрудники</h1>'+management(type)+listRows(type,db.people);
-  return sectionContent(type)+ (recordFields[type]?management(type):'')+
-    (type==='leave'?`<h2>График по сотрудникам</h2>${listRows(type,db.leave.filter(l=>!department || person(l.personId)?.department===department))}`:'')+
-    (type==='profile'?`<h2>Уведомления</h2>${notices()}`:'');
+  if(type==='people') return peopleGrid();
+  if(type==='leave') return leaveView();
+  if(type==='profile') return profileView();
+  return sectionContent(type);
 }
 
 function results(query) {
-  const rows=[];
+  const groups={};
   for(const type of ['people','docs','wiki','leave','posts']){
     for(const r of db[type]){
       const text=[titleOf(type,r),subtitle(type,r),r.email,r.phone,r.body].join(' ').toLowerCase();
-      if(text.includes(query)) rows.push(entry(type,r));
+      if(text.includes(query)) (groups[type]??=[]).push(entry(type,r));
     }
   }
-  return '<h1>Результаты поиска</h1>'+(rows.join('') || '<p>Совпадений нет.</p>');
+  const total=Object.values(groups).reduce((n,rows)=>n+rows.length,0);
+  return pageHead('Результаты поиска',`«${query}» · ${total} ${plural(total,'совпадение','совпадения','совпадений')}`)+
+    (total ? `<div class="page-grid">${Object.entries(groups).map(([type,rows])=>`<section class="card"><h2>${typeNames[type]}<span class="count">${rows.length}</span></h2><div class="resource-list">${rows.join('')}</div></section>`).join('')}</div>`
+      : emptyState('Ничего не нашлось','Попробуйте другое слово или часть фамилии.'));
+}
+
+const kinds = {posts:'Пост', docs:'Документ', wiki:'База знаний', people:'Сотрудник', leave:'Отпуск'};
+
+function initialsOf(name) {
+  const words = String(name).trim().split(/\s+/);
+  return words[0][0] + (words.length > 1 ? words[1][0] : '');
+}
+
+function personSheet(p) {
+  const photo = p.avatar
+    ? `<img src="${esc(p.avatar)}" alt="">`
+    : `<span>${esc(initialsOf(p.name))}</span>`;
+  const contact = (label, value, href) => value
+    ? `<div><dt>${label}</dt><dd>${href ? `<a href="${href}">${esc(value)}</a>` : esc(value)}</dd></div>` : '';
+  return `<div class="sheet-person">
+      <div class="sheet-person__photo">${photo}</div>
+      <div><strong>${esc(p.job)}</strong><small>${esc(p.department)}</small></div>
+    </div>
+    <dl class="sheet-facts">
+      ${contact('Почта', p.email, 'mailto:' + p.email)}
+      ${contact('Телефон', p.phone, 'tel:' + String(p.phone).replace(/[^\d+]/g, ''))}
+      ${p.birthday ? contact('День рождения', p.birthday.split('-').reverse().join('.')) : ''}
+    </dl>`;
 }
 
 function showEntry(type,row){
-  let content=`<p>${esc(subtitle(type,row))}</p>${attachment(row.file)}<p class="body-text">${esc(row.body)}</p>`;
-  if(type==='people') content+=`<p>${esc(row.phone)}</p><a href="mailto:${esc(row.email)}">${esc(row.email)}</a>`;
-  if(type==='wiki' && row.history?.length) content+=`<details><summary>История изменений</summary>${row.history.map(v=>`<article><small>${esc(v.at)} · ${esc(v.author)}</small><h3>${esc(v.title)}</h3><p>${esc(v.category)}</p><p class="body-text">${esc(v.body)}</p></article>`).join('')}</details>`;
-  modal(titleOf(type,row),content+star(type,row.id)+management(type,row.id));
+  let content='';
+  if(type==='people') content=personSheet(row);
+  else if(type==='leave') content=`<dl class="sheet-facts"><div><dt>Период</dt><dd>${esc(subtitle(type,row))}</dd></div><div><dt>Подразделение</dt><dd>${esc(person(row.personId)?.department)}</dd></div></dl>`;
+  else content=`${attachment(row.file)}<p class="body-text sheet-text">${esc(row.body)}</p>`;
+  if(type==='wiki' && row.history?.length) content+=`<details class="sheet-history"><summary>История изменений · ${row.history.length}</summary>${row.history.map(v=>`<article><small>${esc(v.at)} · ${esc(v.author)}</small><h3>${esc(v.title)}</h3><p class="body-text">${esc(v.body)}</p></article>`).join('')}</details>`;
+  const kicker=type==='people'||type==='leave' ? kinds[type] : [kinds[type],subtitle(type,row)].filter(Boolean).join(' · ');
+  modal(titleOf(type,row),`${content}<footer class="sheet-actions">${star(type,row.id)}${management(type,row.id)}</footer>`,kicker);
 }
 
 function editEntry(type,id){

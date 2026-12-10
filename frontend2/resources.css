@@ -47,29 +47,11 @@ MIT License, Copyright (c) icochran10 */
 .star-choice input:focus-visible+span{outline:2px solid var(--accent)}
 .star-choice:active{transform:scale(.9)}
 @media(prefers-reduced-motion:reduce){.folder-art i,.star-choice svg,.star-choice b{transition:none}}
-#nav a { position:relative; padding-inline-start:20px; transition:background-color .2s,color .2s,transform .2s; }
-#nav a::before {content:"";position:absolute;left:7px;top:22%;bottom:22%;width:3px;border-radius:2px;background:currentColor;transform:scaleY(0);transition:transform .2s}
-#nav a[aria-current]::before {transform:scaleY(1)}
-#nav a:hover {transform:translateX(2px)}
 .news-feed {display:grid;gap:16px;margin-top:30px}
 .news-feed .actions:empty {display:none}
 .section-view>.leave-widget {max-width:640px}
 .section-view>h2 {margin:24px 0 10px}
 @media(prefers-reduced-motion:no-preference){.section-view{animation:enter .24s ease-out}}
-@media(prefers-reduced-motion:reduce){#nav a,#nav a::before{transition:none}}
-#nav{display:grid;gap:8px;align-content:start}
-.nav-branch>button{background:transparent;color:var(--text);font-weight:650;width:100%;text-align:left;padding:9px 10px}
-.nav-branch>button::after{content:"⌄";float:right;transition:transform .3s}
-.nav-branch>button[aria-expanded=false]::after{transform:rotate(-90deg)}
-.branch-fold{display:grid;grid-template-rows:1fr;transition:grid-template-rows .3s ease}
-.nav-branch>button[aria-expanded=false]+.branch-fold{grid-template-rows:0fr}
-.branch-fold>div{overflow:hidden;min-height:0}
-#nav .branch-fold a{display:block;padding:8px 6px 8px 38px;font-size:.94rem;background:transparent;color:var(--muted)}
-#nav .branch-fold a::before{left:14px;top:0;bottom:50%;width:16px;border:solid var(--line);border-width:0 0 1.5px 1.5px;border-radius:0 0 0 10px;background:none;transform:none}
-#nav .branch-fold a:not(:last-child)::after{content:"";position:absolute;left:14px;top:0;bottom:0;border-left:1.5px solid var(--line)}
-#nav .branch-fold a[aria-current]{color:var(--accent);background:var(--field);font-weight:650}
-#nav .branch-fold a[aria-current]::before{border-color:var(--accent);z-index:1;animation:branch-in .4s ease-out}
-@keyframes branch-in{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
 .story-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:18px}
 .story-card{--paper:#e5eada;--dark:#23483d;--mid:#6f987b;--light:#c5d4a6;overflow:hidden;border-radius:18px;background:var(--paper);color:#18261e;border:1px solid var(--line)}
 .story-card[data-tone="1"]{--paper:#e5eef1;--dark:#28526a;--mid:#77a7af;--light:#bddcd5}
@@ -86,19 +68,12 @@ MIT License, Copyright (c) icochran10 */
 .story-copy strong{font-size:1.3rem;line-height:1.2}
 .story-copy>span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .story-card .actions{margin:0 20px 16px}
-@media(prefers-reduced-motion:reduce){.branch-fold,.nav-branch>button::after{transition:none}#nav .branch-fold a[aria-current]::before{animation:none}}
 
 
 #workspace aside {gap:16px;padding:22px 14px}
 #workspace aside .brand {font-size:1.08rem;letter-spacing:-.035em;padding:0 8px}
 #identity {position:relative;min-height:48px;align-content:center;gap:1px;padding:10px 6px 10px 56px;border-block:1px solid var(--line);font-size:.87rem}
 #identity::before {content:attr(data-initials);position:absolute;left:5px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:38px;height:38px;border-radius:12px;background:var(--field);color:var(--accent);font-weight:700}
-#nav {gap:6px}
-#nav a,#nav .branch-fold a {display:flex;align-items:center;gap:10px;padding:9px 12px;font-size:.94rem;border-radius:8px}
-#nav a svg {width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linejoin:round;stroke-linecap:round;flex:none}
-#nav a::before,#nav .branch-fold a::before,#nav .branch-fold a::after {display:none}
-#nav a[aria-current],#nav .branch-fold a[aria-current]{background:var(--field);color:var(--accent);box-shadow:inset 3px 0 var(--accent)}
-.nav-branch>button{font-size:.8rem;color:var(--muted);padding:8px 10px 5px;letter-spacing:.025em}
 #logout {align-self:stretch;text-align:left;border-top:1px solid var(--line);background:transparent;color:var(--muted)}
 #menu-toggle{display:none}
 @media(min-width:761px){#workspace aside{position:sticky;top:0;height:100dvh;overflow:auto}}

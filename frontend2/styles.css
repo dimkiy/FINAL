@@ -83,7 +83,7 @@ textarea { min-height: 120px; resize: vertical; }
   color: #f0f4e9;
 }
 .login-brand h1 { font-size: clamp(3rem, 6vw, 6rem); }
-#login-form {
+:is(#login-form, #register-form) {
   width: min(100%, 460px);
   align-self: center;
   justify-self: center;
@@ -273,7 +273,7 @@ input[type="range"] { accent-color: var(--accent); min-height: 44px; }
 }
 
 /* Форма по примеру Uiverse, автор micaelgomestavares */
-#login-form.form {
+:is(#login-form, #register-form).form {
   display: flex;
   flex-direction: column;
   gap: 9px;
@@ -286,16 +286,16 @@ input[type="range"] { accent-color: var(--accent); min-height: 44px; }
   color: var(--text);
 }
 
-#login-form h2 {
+:is(#login-form, #register-form) h2 {
   margin-bottom: 12px;
   line-height: 1.2;
 }
 
-#login-form label {
+:is(#login-form, #register-form) label {
   font-weight: 600;
 }
 
-#login-form .inputForm {
+:is(#login-form, #register-form) .inputForm {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -308,13 +308,13 @@ input[type="range"] { accent-color: var(--accent); min-height: 44px; }
   color: var(--muted);
 }
 
-#login-form .inputForm:focus-within {
+:is(#login-form, #register-form) .inputForm:focus-within {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--spot);
   color: var(--accent);
 }
 
-#login-form .inputForm input {
+:is(#login-form, #register-form) .inputForm input {
   flex: 1;
   min-width: 0;
   height: 100%;
@@ -325,7 +325,7 @@ input[type="range"] { accent-color: var(--accent); min-height: 44px; }
   color: var(--text);
 }
 
-#login-form .button-submit {
+:is(#login-form, #register-form) .button-submit {
   width: 100%;
   min-height: 50px;
   margin: 5px 0 8px;
@@ -335,12 +335,12 @@ input[type="range"] { accent-color: var(--accent); min-height: 44px; }
   font-weight: 650;
 }
 
-#login-form details {
+:is(#login-form, #register-form) details {
   color: var(--muted);
   font-size: 0.9rem;
 }
 
-#login-form details[open] summary { margin-bottom: 8px; }
+:is(#login-form, #register-form) details[open] summary { margin-bottom: 8px; }
 
 @media (prefers-reduced-motion: no-preference) {
   .login-brand::before {
@@ -351,11 +351,11 @@ input[type="range"] { accent-color: var(--accent); min-height: 44px; }
     animation: aurora-thin 9s ease-in-out infinite alternate;
   }
 
-  #login-form .inputForm {
+  :is(#login-form, #register-form) .inputForm {
     transition: border-color 180ms, box-shadow 180ms;
   }
 
-  #login-form .button-submit:active {
+  :is(#login-form, #register-form) .button-submit:active {
     transform: translateY(1px) scale(.985);
   }
 }

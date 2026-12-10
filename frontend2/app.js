@@ -3,8 +3,14 @@ const storageKey = 'wampus-final-v1';
 const db = JSON.parse(localStorage.getItem(storageKey)) ?? structuredClone(seed);
 
 for (const p of db.people) p.avatar ??= seed.people.find(s => s.id === p.id)?.avatar;
+db.accounts ??= [];
+db.applications ??= [];
 
-let user = accounts.find(a => a.personId === sessionStorage.getItem('wampus-user'));
+function allAccounts() {
+  return [...accounts, ...db.accounts];
+}
+
+let user = allAccounts().find(a => a.personId === sessionStorage.getItem('wampus-user'));
 db.posts ??= [
   {id:'n1', title:'Новая памятка по передаче проб', body:'Лаборатория собрала порядок маркировки и передачи проб в разделе «Документы». Откройте папку «Регламенты» перед следующим выездом.',date:'2026-12-10',author:'Лаборатория'},
   {id:'n2', title:'Проверьте график отпусков отдела',body:'В календаре опубликованы декабрьские отпуска. Выберите подразделение и дату, чтобы узнать, кто будет отсутствовать.',date:'2026-12-09',author:'Отдел кадров'}
@@ -63,6 +69,7 @@ function titleOf(type, row) {
 function subtitle(type, row) {
   if (type === 'people') return `${row.job} · ${row.department}`;
   if (type === 'leave') return `${dateRu(row.start)} — ${dateRu(row.end)}`;
+  if (type === 'posts') return `${dateRu(row.date)} · ${row.author}`;
   return row.category;
 }
 
@@ -71,8 +78,12 @@ function button(text, action, type = '', id = '') {
     data-type="${esc(type)}" data-id="${esc(id)}">${esc(text)}</button>`;
 }
 
-function modal(title, body) {
-  $('#detail').innerHTML = `<h2 id="dialog-title">${esc(title)}</h2>${body}`;
+function modal(title, body, kicker = '') {
+  $('#detail').innerHTML = `<header class="sheet-head">
+      ${kicker ? `<span class="sheet-kicker">${esc(kicker)}</span>` : ''}
+      <h2 id="dialog-title">${esc(title)}</h2>
+    </header>
+    <div class="sheet-body">${body}</div>`;
   if (!$('#dialog').open) $('#dialog').showModal();
 }
 
@@ -82,14 +93,14 @@ function currentRoute() {
 }
 
 const snow = window.PixelSnow($('#snow'), {density: 0.3, flakeSize: 0.9, glow: 0.6, fade: 0.1});
-const loginButton = window.StarBorder($('#login-form .button-submit'), {
-  radius: 10, thickness: 1.5, duration: 4, glow: 0.8, sparkle: true, stars: 2
-});
+const starButtons = ['#login-form .button-submit', '#register-form .button-submit'].map(selector =>
+  window.StarBorder($(selector), {radius: 10, thickness: 1.5, duration: 4, glow: 0.8, sparkle: true, stars: 2})
+);
 
 function themedTools(theme) {
   const dark = theme === 'dark';
   snow.set(dark ? {color: '#ffffff', lightMode: false} : {color: '#5f8f68', lightMode: true});
-  loginButton.set({
+  for (const button of starButtons) button.set({
     theme,
     color: dark ? '#9dff8a' : '#2f6b3d',
     trailColor: dark ? '#5abf4a' : '#5f8f68',
@@ -140,9 +151,10 @@ $('#login-form').onsubmit = async event => {
     // В демо проверка локальная: короткая пауза даёт увидеть анимацию.
     if (!reducedMotion) await wait(900);
 
-    const account = accounts.find(item =>
+    const account = allAccounts().find(item =>
       item.email === email && item.password === password
     );
+    const application = db.applications.find(item => item.email === email);
 
     if (account) {
       user = account;
@@ -150,6 +162,10 @@ $('#login-form').onsubmit = async event => {
       location.hash = 'home';
       render();
       form.reset();
+    } else if (application?.status === 'pending') {
+      error.textContent = 'Заявка ещё на рассмотрении. Войти можно после одобрения администратором.';
+    } else if (application?.status === 'rejected') {
+      error.textContent = 'Заявка отклонена. Обратитесь в отдел кадров.';
     } else {
       error.textContent = 'Не удалось войти. Проверьте почту и пароль.';
     }
@@ -180,37 +196,6 @@ function favorites() {
   return db.favorites[user.personId] ?? [];
 }
 
-function buildMenu() {
-  const groups = [
-    ['Команда', ['people','leave']],
-    ['Материалы', ['docs','wiki']],
-    ['Личное', ['favorites','profile']]
-  ];
-  const icons = {
-  "home": "M3 11l9-8 9 8v10h-6v-7H9v7H3z",
-  "people": "M15 20v-2a5 5 0 00-10 0v2 M14 8a4 4 0 11-8 0 4 4 0 018 0 M17 5a3 3 0 010 6 M18 15q3 0 3 5",
-  "leave": "M3 6h18v15H3z M7 3v6 M17 3v6 M3 11h18",
-  "docs": "M3 6h7l2 3h9v11H3z",
-  "wiki": "M12 6q-4-4-10-2v15q6-2 10 2 4-4 10-2V4q-6-2-10 2v15",
-  "favorites": "M12 3l2.8 5.8 6.4.9-4.6 4.5 1.1 6.3-5.7-3-5.7 3 1.1-6.3L2.8 9.7l6.4-.9z",
-  "profile": "M16 8a4 4 0 11-8 0 4 4 0 018 0 M4 21a8 8 0 0116 0"
-};
-  const link = key => `<a href="#${key}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg>${titles[key]}</a>`;
-  return link('home') + groups.map(([label,keys],i) => `
-    <div class="nav-branch">
-      <button type="button" aria-expanded="true" aria-controls="branch-${i}">${label}</button>
-      <div id="branch-${i}" class="branch-fold"><div>${keys.map(link).join('')}</div></div>
-    </div>`).join('');
-}
-
-$('#nav').addEventListener('click', event => {
-  const toggle = event.target.closest('button[aria-controls]');
-  if (!toggle) return;
-  const open = toggle.getAttribute('aria-expanded') !== 'true';
-  toggle.setAttribute('aria-expanded', String(open));
-  document.getElementById(toggle.getAttribute('aria-controls')).inert = !open;
-});
-
 function render() {
   window.portalWidgets?.unmount();
   if (!user) {
@@ -225,20 +210,17 @@ function render() {
   $('#identity').innerHTML = '<b>'+esc(employee.name)+'</b><small>'+(user.admin?'Администратор':'Сотрудник')+'</small>';
   const route=currentRoute();
   const query=$('#search').value.trim().toLowerCase();
-  if(!$('#nav').children.length) $('#nav').innerHTML=buildMenu();
-  for(const link of $('#nav').querySelectorAll('a')){
-    if(!query && link.hash==='#'+route) link.setAttribute('aria-current','page');
-    else link.removeAttribute('aria-current');
-  }
   $('#page').innerHTML = '<div class="section-view">'+(query?results(query):portalSection(route))+'</div>';
 
   $('#login-screen').hidden = true;
   $('#workspace').hidden = false;
+  updateMenu(query ? '' : route);
+  mountPosts();
+  setMenuCount('profile', user.admin ? db.applications.filter(a => a.status === 'pending').length : 0);
   window.portalWidgets?.mount({
     people: ['p1','p2','p3'].map(person).filter(Boolean),
     onContact(employee) {
-      modal(employee.name, `<p>${esc(employee.job)} · ${esc(employee.department)}</p>
-        <p>${esc(employee.phone)}</p><a href="mailto:${esc(employee.email)}">${esc(employee.email)}</a>`);
+      showEntry('people', employee);
     }
   });
 }
@@ -262,6 +244,7 @@ $('#nav').addEventListener('click',event=>{
 const menuToggle = $('#menu-toggle');
 menuToggle.onclick = () => {
   menuToggle.setAttribute('aria-expanded', String(menuToggle.getAttribute('aria-expanded') !== 'true'));
+  placeMarker();
 };
 $('#nav').addEventListener('click', event => {
   if (event.target.closest('a') && matchMedia('(max-width:760px)').matches) {

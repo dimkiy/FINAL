@@ -13,8 +13,11 @@
   <script src="snow.js" defer></script>
   <script src="starborder.js" defer></script>
   <script src="upload.js" defer></script>
+  <script src="carousel.js" defer></script>
   <script src="resources.js" defer></script>
   <script src="sections.js" defer></script>
+  <script src="menu.js" defer></script>
+  <script src="register.js" defer></script>
   <script src="app.js" defer></script>
   <script src="particles.js" defer></script>
 </head>
@@ -60,6 +63,7 @@
 
   <button type="submit" class="button-submit">Войти</button>
   <p id="login-error" role="alert"></p>
+  <p class="form-switch">Нет аккаунта? <button type="button" data-auth="register">Подать заявку</button></p>
 
   <details>
     <summary>Доступ для демонстрации</summary>
@@ -67,6 +71,60 @@
     <p>Администратор — maria@example.org</p>
     <p>Пароль для обоих — demo2026</p>
       </details>
+    </form>
+
+    <form id="register-form" class="form" hidden>
+      <h2>Заявка на регистрацию</h2>
+      <p class="form-note">Администратор проверит данные, после этого можно будет войти.</p>
+
+      <label for="register-name">ФИО</label>
+      <div class="inputForm">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>
+        </svg>
+        <input id="register-name" name="name" placeholder="Иванова Анна Сергеевна" autocomplete="name" required>
+      </div>
+
+      <label for="register-email">Рабочая почта</label>
+      <div class="inputForm">
+        <span aria-hidden="true">@</span>
+        <input id="register-email" name="email" type="email" placeholder="name@ecology.ru" autocomplete="email" required>
+      </div>
+
+      <div class="form-row">
+        <div>
+          <label for="register-department">Подразделение</label>
+          <div class="inputForm">
+            <input id="register-department" name="department" list="register-departments" placeholder="Лаборатория" required>
+          </div>
+        </div>
+        <div>
+          <label for="register-job">Должность</label>
+          <div class="inputForm">
+            <input id="register-job" name="job" placeholder="Химик-аналитик" required>
+          </div>
+        </div>
+      </div>
+      <datalist id="register-departments"></datalist>
+
+      <div class="form-row">
+        <div>
+          <label for="register-password">Пароль</label>
+          <div class="inputForm">
+            <input id="register-password" name="password" type="password" minlength="6" autocomplete="new-password" placeholder="От 6 символов" required>
+          </div>
+        </div>
+        <div>
+          <label for="register-repeat">Повтор пароля</label>
+          <div class="inputForm">
+            <input id="register-repeat" name="repeat" type="password" minlength="6" autocomplete="new-password" placeholder="Ещё раз" required>
+          </div>
+        </div>
+      </div>
+
+      <button type="submit" class="button-submit">Отправить заявку</button>
+      <p id="register-message" role="status"></p>
+      <p class="form-switch">Уже есть аккаунт? <button type="button" data-auth="login">Войти</button></p>
     </form>
   </section>
 
@@ -81,7 +139,7 @@
     <aside>
       <strong class="brand">Экология Wampus</strong>
       <button id="menu-toggle" type="button" aria-expanded="false" aria-controls="nav">Меню</button><div id="identity"></div>
-      <nav id="nav" aria-label="Разделы портала"></nav>
+      <nav id="nav" class="branched-menu" aria-label="Разделы портала"></nav>
       <button id="logout">Выйти</button>
     </aside>
 

@@ -8,11 +8,25 @@
   <script src="data.js" defer></script>
   <link rel="stylesheet" href="widgets-build/portal.css">
   <script src="widgets-build/portal.js" defer></script>
-  <link rel="stylesheet" href="resources.css"><script src="resources.js" defer></script><script src="sections.js" defer></script>
+  <link rel="stylesheet" href="resources.css">
+  <link rel="stylesheet" href="tools.css">
+  <script src="snow.js" defer></script>
+  <script src="starborder.js" defer></script>
+  <script src="upload.js" defer></script>
+  <script src="resources.js" defer></script>
+  <script src="sections.js" defer></script>
   <script src="app.js" defer></script>
   <script src="particles.js" defer></script>
 </head>
 <body>
+  <div id="snow" aria-hidden="true"></div>
+  <svg class="goo-filter" aria-hidden="true">
+    <filter id="goo">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="blur"/>
+      <feColorMatrix in="blur" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="goo"/>
+      <feComposite in="SourceGraphic" in2="goo" operator="atop"/>
+    </filter>
+  </svg>
   <section id="login-screen">
     <div class="login-brand">
       <strong></strong>
@@ -74,10 +88,11 @@
     <main>
       <div id="workspace-rays" aria-hidden="true"></div>
       <header class="toolbar">
-        <label class="search-box">
-          <span aria-hidden="true">⌕</span>
+        <label class="gooey-search">
+          <span class="gooey-search__goo" aria-hidden="true"><i class="gooey-search__pill"></i><i class="gooey-search__dot"></i></span>
+          <svg class="gooey-search__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
           <input id="search" type="search" aria-label="Поиск по порталу"
-                 placeholder="Поиск по порталу">
+                 placeholder="Поиск по порталу" autocomplete="off">
         </label>
         <button id="theme" aria-label="Переключить тему"></button>
       </header>

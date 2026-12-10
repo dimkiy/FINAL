@@ -11,12 +11,26 @@ function newsFeed() {
     <div class="story-grid">${db.posts.map((p,i)=>`
       <article class="story-card" data-tone="${i%3}">
         <button class="story-open" data-record="posts/${esc(p.id)}">
-          <span class="story-art" aria-hidden="true"><i></i><i></i><i></i></span>
+          ${isImage(p.file)
+            ? `<span class="story-art story-photo"><img src="${esc(p.file.data)}" alt=""></span>`
+            : '<span class="story-art" aria-hidden="true"><i></i><i></i><i></i></span>'}
           <span class="story-copy"><small>${esc(dateRu(p.date))} · ${esc(p.author)}</small>
           <strong>${esc(p.title)}</strong><span>${esc(p.body)}</span></span>
         </button>${management('posts',p.id)}
       </article>`).join('') || '<p>Публикаций пока нет.</p>'}</div></section>`;
 }
+const uploads = {posts:'image/*', docs:''};
+
+function isImage(file) {
+  return Boolean(file?.data && file.type?.startsWith('image/'));
+}
+
+function attachment(file) {
+  if (!file?.data) return '';
+  if (isImage(file)) return `<img class="attachment-image" src="${esc(file.data)}" alt="${esc(file.name)}">`;
+  return `<a class="attachment-link" href="${esc(file.data)}" download="${esc(file.name)}">Скачать «${esc(file.name)}» · ${fileSize(file.size)}</a>`;
+}
+
 function management(type,id='') {
   if (!user.admin) return '';
   return `<div class="actions"><button data-edit="${type}" data-id="${esc(id)}">${id?'Изменить':'Добавить'}</button>
@@ -59,7 +73,7 @@ function results(query) {
 }
 
 function showEntry(type,row){
-  let content=`<p>${esc(subtitle(type,row))}</p><p class="body-text">${esc(row.body)}</p>`;
+  let content=`<p>${esc(subtitle(type,row))}</p>${attachment(row.file)}<p class="body-text">${esc(row.body)}</p>`;
   if(type==='people') content+=`<p>${esc(row.phone)}</p><a href="mailto:${esc(row.email)}">${esc(row.email)}</a>`;
   if(type==='wiki' && row.history?.length) content+=`<details><summary>История изменений</summary>${row.history.map(v=>`<article><small>${esc(v.at)} · ${esc(v.author)}</small><h3>${esc(v.title)}</h3><p>${esc(v.category)}</p><p class="body-text">${esc(v.body)}</p></article>`).join('')}</details>`;
   modal(titleOf(type,row),content+star(type,row.id)+management(type,row.id));
@@ -76,16 +90,22 @@ function editEntry(type,id){
     else field=`<input required name="${key}" type="${['start','end'].includes(key)?'date':key==='email'?'email':'text'}" value="${value}">`;
     return `<label>${label}${field}</label>`;
   });
+  if(Object.hasOwn(uploads,type)) inputs.push(`<div class="upload-field"><span>${type==='posts'?'Картинка к посту':'Файл документа'}</span>${fileUpload('file',uploads[type],old?.file)}</div>`);
   modal(old?'Редактирование':'Новая запись',`<form id="record-form">${inputs.join('')}<p role="alert"></p><button>Сохранить</button></form>`);
-  $('#record-form').onsubmit=e=>{
+  $('#record-form').onsubmit=async e=>{
     e.preventDefault();
     const form=e.currentTarget;
-    const v=Object.fromEntries([...new FormData(form)].map(([k,s])=>[k,s.trim()]));
+    const alert=form.querySelector('[role=alert]');
+    const v=Object.fromEntries([...new FormData(form)].filter(([,s])=>typeof s==='string').map(([k,s])=>[k,s.trim()]));
+    let file=null;
+    try { file=await readUpload(form.querySelector('.file-upload__input')); }
+    catch(error){ alert.textContent=error.message; return; }
     const birthday=new Date('2000-'+v.birthday+'T12:00:00Z');
     if(Object.values(v).includes('') || (type==='leave' && v.end<v.start) ||
        (type==='people' && (!Number.isFinite(+birthday)||birthday.toISOString().slice(5,10)!==v.birthday))){
-      form.querySelector('[role=alert]').textContent='Проверьте поля и даты.';return;
+      alert.textContent='Проверьте поля и даты.';return;
     }
+    if(file) v.file=file;
     if(old){
       if(type==='wiki'){
         old.history??=[];
@@ -96,7 +116,9 @@ function editEntry(type,id){
       if(type==='posts') Object.assign(v,{date:localDate(new Date()),author:person(user.personId).name});
       db[type].unshift({id:crypto.randomUUID(),...v});
     }
-    save(); $('#dialog').close(); render();
+    try { save(); }
+    catch { alert.textContent='Не хватает места в браузере. Выберите файл поменьше.'; return; }
+    $('#dialog').close(); render();
   };
 }
 

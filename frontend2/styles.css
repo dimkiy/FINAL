@@ -122,24 +122,6 @@ main { min-width: 0; padding: clamp(18px, 3vw, 44px); }
 .actions { flex-wrap: wrap; margin: 14px 0; }
 .actions label { flex: 1 1 160px; max-width: 260px; }
 
-.search-box {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: min(65%, 360px);
-}
-.search-box:focus-within { width: min(75%, 620px); }
-.search-box span {
-  display: grid;
-  flex: 0 0 42px;
-  height: 42px;
-  place-items: center;
-  border-radius: 50%;
-  font-size: 1.5rem;
-  background: var(--accent);
-  color: var(--ink);
-}
-.search-box input { border-radius: 24px; }
 #theme { white-space: nowrap; }
 
 .grid {
@@ -209,7 +191,6 @@ input[type="range"] { accent-color: var(--accent); min-height: 44px; }
 @media (prefers-reduced-motion: no-preference) {
   button, nav a, .doc-front { transition: transform 200ms ease, background 180ms; }
   button:active, nav a:active { transform: scale(.97); }
-  .search-box { transition: width 300ms ease; }
   .enter, dialog[open] { animation: enter 230ms ease-out; }
   @keyframes enter {
     from { opacity: 0; transform: translateY(5px); }
@@ -225,7 +206,7 @@ input[type="range"] { accent-color: var(--accent); min-height: 44px; }
   nav { display: flex; flex-wrap: wrap; }
   #logout { align-self: start; }
   .toolbar { gap: 6px; }
-  .search-box { flex: 1; min-width: 0; }
+  .gooey-search { flex: 1; min-width: 0; }
 }
 
 .login-brand { min-width: 0; }

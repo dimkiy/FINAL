@@ -1,0 +1,181 @@
+﻿.pixel-snow-container { position: relative; width: 100%; height: 100%; overflow: hidden; }
+.pixel-snow-canvas { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+#snow.pixel-snow-container { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+#login-screen, #workspace { position: relative; z-index: 1; }
+
+.goo-filter { position: absolute; width: 0; height: 0; }
+
+.gooey-search {
+  --goo-size: 44px;
+  --goo-gap: 10px;
+  position: relative;
+  display: block;
+  width: min(100%, 300px);
+  height: var(--goo-size);
+}
+.gooey-search__goo {
+  position: absolute;
+  inset: -12px;
+  padding: 12px;
+  filter: url(#goo);
+  pointer-events: none;
+}
+.gooey-search__goo i {
+  position: absolute;
+  top: 12px;
+  height: var(--goo-size);
+  border-radius: calc(var(--goo-size) / 2);
+}
+.gooey-search__pill { left: 12px; right: 12px; background: var(--field); }
+.gooey-search__dot { left: 12px; width: var(--goo-size); background: var(--accent); }
+.gooey-search__icon {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: var(--goo-size);
+  height: var(--goo-size);
+  padding: 12px;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2;
+  stroke-linecap: round;
+  pointer-events: none;
+}
+.gooey-search input {
+  position: relative;
+  height: 100%;
+  padding: 0 18px 0 calc(var(--goo-size) + 10px);
+  border: 0;
+  border-radius: calc(var(--goo-size) / 2);
+  background: transparent;
+  outline: none;
+}
+.gooey-search input::-webkit-search-cancel-button { filter: grayscale(1); }
+.gooey-search:focus-within,
+.gooey-search:has(input:not(:placeholder-shown)) { width: min(100%, 460px); }
+.gooey-search:focus-within .gooey-search__pill,
+.gooey-search:has(input:not(:placeholder-shown)) .gooey-search__pill {
+  left: calc(12px + var(--goo-size) + var(--goo-gap));
+}
+.gooey-search:focus-within input,
+.gooey-search:has(input:not(:placeholder-shown)) input {
+  padding-left: calc(var(--goo-size) + var(--goo-gap) + 18px);
+}
+.gooey-search:focus-within .gooey-search__dot { transform: scale(1.06); }
+@media (prefers-reduced-motion: no-preference) {
+  .gooey-search { transition: width .5s cubic-bezier(.65, 0, .25, 1); }
+  .gooey-search__pill { transition: left .55s cubic-bezier(.65, 0, .25, 1); }
+  .gooey-search__dot { transition: transform .3s ease; }
+  .gooey-search input { transition: padding-left .45s cubic-bezier(.65, 0, .25, 1); }
+}
+
+.star-border {
+  position: relative;
+  isolation: isolate;
+  background: var(--star-border-surface);
+  color: var(--star-border-text);
+  border-radius: var(--star-border-radius);
+  box-shadow: inset 0 0 0 var(--star-border-thickness) var(--star-border-track);
+}
+#login-form .button-submit.star-border {
+  background: var(--star-border-surface);
+  color: var(--star-border-text);
+  border-radius: var(--star-border-radius);
+}
+.star-border__light {
+  position: absolute;
+  left: -48px;
+  top: -48px;
+  width: calc(100% + 96px);
+  height: calc(100% + 96px);
+  pointer-events: none;
+}
+
+.upload-field { display: grid; gap: 6px; }
+.file-upload { position: relative; }
+.upload-field > span { font-weight: 600; }
+.file-upload__input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.file-upload__zone {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 26px 18px 22px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+  text-align: center;
+  cursor: pointer;
+}
+.file-upload__input:focus-visible + .file-upload__zone { outline: 2px solid var(--accent); outline-offset: 3px; }
+.file-upload__grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 22px 22px;
+  background-position: -1px -1px;
+  mask-image: radial-gradient(ellipse at center, #000 10%, transparent 75%);
+  opacity: .55;
+  pointer-events: none;
+}
+.file-upload__zone > strong, .file-upload__zone > small, .file-upload__stage { position: relative; }
+.file-upload__zone > small { font-size: .86rem; }
+.file-upload__stage { display: grid; justify-items: center; width: 100%; margin-top: 16px; }
+.file-upload__list { width: 100%; }
+.file-upload__list:empty { display: none; }
+.file-upload__card {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 8px 20px -12px rgb(0 0 0 / 60%);
+  text-align: left;
+  animation: upload-in .35s ease-out;
+}
+.file-upload__card div { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.file-upload__card b { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.file-upload__size { flex: none; padding: 2px 8px; border-radius: 8px; background: var(--field); font-size: .8rem; }
+.file-upload__type { padding: 2px 8px; border-radius: 6px; background: var(--field); color: var(--muted); font-size: .8rem; }
+.file-upload__card small { font-size: .8rem; }
+.file-upload__box, .file-upload__ghost {
+  grid-area: 1 / 1;
+  display: grid;
+  place-items: center;
+  width: 92px;
+  height: 92px;
+  border-radius: 12px;
+}
+.file-upload__box {
+  z-index: 1;
+  background: var(--panel);
+  color: var(--accent);
+  box-shadow: 0 10px 24px -10px rgb(0 0 0 / 55%);
+}
+.file-upload__box svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.file-upload__ghost { border: 1.5px dashed var(--accent); opacity: 0; }
+.file-upload.has-file .file-upload__box,
+.file-upload.has-file .file-upload__ghost { display: none; }
+.file-upload__zone:hover .file-upload__box,
+.file-upload.is-dragging .file-upload__box { transform: translate(14px, -14px); }
+.file-upload__zone:hover .file-upload__ghost,
+.file-upload.is-dragging .file-upload__ghost { opacity: 1; }
+.file-upload.is-dragging .file-upload__zone { border-color: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .file-upload__box { transition: transform .3s cubic-bezier(.3, 1.4, .5, 1); }
+  .file-upload__ghost { transition: opacity .2s; }
+}
+@keyframes upload-in { from { opacity: 0; transform: translateY(-6px); } }
+
+.attachment-image { width: 100%; max-height: 320px; object-fit: cover; border-radius: 12px; }
+.attachment-link { font-weight: 600; }
+.story-photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+
+.profile-card__avatar { background: #161c18; }
+.profile-card__avatar img { object-position: center; image-rendering: pixelated; }
+.profile-card__status { display: block; overflow: hidden; text-overflow: ellipsis; }
+.profile-card__status::before { display: inline-block; margin-right: 6px; vertical-align: middle; }

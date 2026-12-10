@@ -1,19 +1,19 @@
 const seed = {
   people: [
     {
-      id: 'p1', name: 'Анна Сергеевна Волкова',
+      id: 'p1', avatar: 'photos/p1.jpg', name: 'Анна Сергеевна Волкова',
       department: 'Экологический контроль', job: 'Инженер-эколог',
       phone: '+7 (000) 000-10-01', email: 'anna@example.org',
       birthday: '12-11'
     },
     {
-      id: 'p2', name: 'Илья Олегович Соколов',
+      id: 'p2', avatar: 'photos/p2.jpg', name: 'Илья Олегович Соколов',
       department: 'Лаборатория', job: 'Химик-аналитик',
       phone: '+7 (000) 000-10-02', email: 'ilya@example.org',
       birthday: '03-18'
     },
     {
-      id: 'p3', name: 'Мария Павловна Орлова',
+      id: 'p3', avatar: 'photos/p3.jpg', name: 'Мария Павловна Орлова',
       department: 'Отдел кадров', job: 'Специалист по кадрам',
       phone: '+7 (000) 000-10-03', email: 'maria@example.org',
       birthday: '09-05'

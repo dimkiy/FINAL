@@ -2,6 +2,8 @@ const $ = selector => document.querySelector(selector);
 const storageKey = 'wampus-final-v1';
 const db = JSON.parse(localStorage.getItem(storageKey)) ?? structuredClone(seed);
 
+for (const p of db.people) p.avatar ??= seed.people.find(s => s.id === p.id)?.avatar;
+
 let user = accounts.find(a => a.personId === sessionStorage.getItem('wampus-user'));
 db.posts ??= [
   {id:'n1', title:'Новая памятка по передаче проб', body:'Лаборатория собрала порядок маркировки и передачи проб в разделе «Документы». Откройте папку «Регламенты» перед следующим выездом.',date:'2026-12-10',author:'Лаборатория'},
@@ -79,10 +81,29 @@ function currentRoute() {
   return Object.hasOwn(titles, route) ? route : 'home';
 }
 
+const snow = window.PixelSnow($('#snow'), {density: 0.3, flakeSize: 0.9, glow: 0.6, fade: 0.1});
+const loginButton = window.StarBorder($('#login-form .button-submit'), {
+  radius: 10, thickness: 1.5, duration: 4, glow: 0.8, sparkle: true, stars: 2
+});
+
+function themedTools(theme) {
+  const dark = theme === 'dark';
+  snow.set(dark ? {color: '#ffffff', lightMode: false} : {color: '#5f8f68', lightMode: true});
+  loginButton.set({
+    theme,
+    color: dark ? '#9dff8a' : '#2f6b3d',
+    trailColor: dark ? '#5abf4a' : '#5f8f68',
+    backgroundColor: dark ? '#13201a' : '#ffffff',
+    textColor: dark ? '#f1f2ec' : '#202720',
+    borderColor: dark ? 'rgba(157, 255, 138, 0.18)' : 'rgba(47, 107, 61, 0.22)'
+  });
+}
+
 function applyTheme(theme) {
   document.documentElement.dataset.theme = theme;
   localStorage.setItem('wampus-theme', theme);
   $('#theme').textContent = theme === 'dark' ? 'Светлая тема' : 'Тёмная тема';
+  themedTools(theme);
 }
 
 applyTheme(localStorage.getItem('wampus-theme') ?? 'dark');

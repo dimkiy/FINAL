@@ -62,6 +62,7 @@ function mount({ people, onContact }) {
         status: person.department,
         contactText: 'Связаться',
         avatarUrl: person.avatar || '',
+        miniAvatarUrl: 'photos/wampus.png',
         holo: 0.8,
         glare: 0.5,
         tiltStrength: 12,

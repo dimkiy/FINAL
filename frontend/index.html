@@ -5,9 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Портал сотрудников</title>
   <link rel="stylesheet" href="styles.css">
-  <script src="data.js" defer></script>
-  <link rel="stylesheet" href="widgets-build/portal.css">
-  <script src="widgets-build/portal.js" defer></script>
+  <script src="snow.js" defer></script>
   <script src="app.js" defer></script>
   <script src="particles.js" defer></script>
 </head>
@@ -16,41 +14,41 @@
     <div class="login-brand">
       <strong></strong>
       <h1 class="particle-text">
-  <span>Портал<br>сотрудников</span>
-  <canvas class="particle-text__canvas" aria-hidden="true"></canvas>
-</h1>
+        <span>Портал<br>сотрудников</span>
+        <canvas class="particle-text__canvas" aria-hidden="true"></canvas>
+      </h1>
     </div>
 
     <form id="login-form" class="form">
-  <h2>Вход для сотрудников</h2>
+      <h2>Вход для сотрудников</h2>
 
-  <label for="login-email">Рабочая почта</label>
-  <div class="inputForm">
-    <span aria-hidden="true">@</span>
-    <input id="login-email" name="email" type="email"
-           placeholder="arinaArt@gmail.com" autocomplete="username" required>
-  </div>
+      <label for="login-email">Рабочая почта</label>
+      <div class="inputForm">
+        <span aria-hidden="true">@</span>
+        <input id="login-email" name="email" type="email"
+               placeholder="name@ecology.ru" autocomplete="username" required>
+      </div>
 
-  <label for="login-password">Пароль</label>
-  <div class="inputForm">
-    <svg width="18" height="18" viewBox="0 0 24 24"
-         fill="none" stroke="currentColor" stroke-width="1.7"
-         aria-hidden="true">
-      <rect x="5" y="10" width="14" height="11" rx="3"/>
-      <path d="M8 10V7a4 4 0 0 1 8 0v3"/>
-    </svg>
-    <input id="login-password" name="password" type="password"
-           placeholder="Введите пароль" autocomplete="current-password" required>
-  </div>
+      <label for="login-password">Пароль</label>
+      <div class="inputForm">
+        <svg width="18" height="18" viewBox="0 0 24 24"
+             fill="none" stroke="currentColor" stroke-width="1.7"
+             aria-hidden="true">
+          <rect x="5" y="10" width="14" height="11" rx="3"/>
+          <path d="M8 10V7a4 4 0 0 1 8 0v3"/>
+        </svg>
+        <input id="login-password" name="password" type="password"
+               placeholder="Введите пароль" autocomplete="current-password" required>
+      </div>
 
-  <button type="submit" class="button-submit">Войти</button>
-  <p id="login-error" role="alert"></p>
+      <button type="submit" class="button-submit">Войти</button>
+      <p id="login-error" role="alert"></p>
 
-  <details>
-    <summary>Доступ для демонстрации</summary>
-    <p>Сотрудник — anna@example.org</p>
-    <p>Администратор — maria@example.org</p>
-    <p>Пароль для обоих — demo2026</p>
+      <details>
+        <summary>Доступ для демонстрации</summary>
+        <p>Администратор (CEO) — ceo@ecology.ru</p>
+        <p>Сотрудник — smirnova@ecology.ru</p>
+        <p>Пароль для обоих — 1234</p>
       </details>
     </form>
   </section>
@@ -63,25 +61,37 @@
   </div>
 
   <div id="workspace" hidden>
-    <aside>
-      <strong class="brand">Экология Wampus</strong>
-      <div id="identity"></div>
-      <nav id="nav" aria-label="Разделы портала"></nav>
-      <button id="logout">Выйти</button>
-    </aside>
+    <div class="scene" aria-hidden="true">
+      <div class="scene-aurora"></div>
+      <div id="snow"></div>
+    </div>
 
-    <main>
-      <div id="workspace-rays" aria-hidden="true"></div>
-      <header class="toolbar">
-        <label class="search-box">
-          <span aria-hidden="true">⌕</span>
-          <input id="search" type="search" aria-label="Поиск по порталу"
-                 placeholder="Поиск по порталу">
-        </label>
-        <button id="theme" aria-label="Переключить тему"></button>
-      </header>
-      <section id="page"></section>
-    </main>
+    <header class="topbar glass">
+      <a class="brand" href="#home">Экология <span>Wampus</span></a>
+
+      <nav id="nav" aria-label="Разделы портала">
+        <a href="#home">Лента</a>
+        <a href="#people">Сотрудники</a>
+        <a href="#leave">Отпуска</a>
+        <a href="#docs">Документы</a>
+        <a href="#wiki">База знаний</a>
+        <a href="#profile">Профиль</a>
+      </nav>
+
+      <form id="search-form" class="search-box" role="search">
+        <span aria-hidden="true">⌕</span>
+        <input id="search" type="search" aria-label="Поиск по порталу"
+               placeholder="Поиск по порталу" minlength="2">
+      </form>
+
+      <div class="topbar-tools">
+        <a id="identity" class="user-chip" href="#profile"></a>
+        <button id="theme" class="icon-button" type="button"></button>
+        <button id="logout" class="logout-button" type="button">Выйти</button>
+      </div>
+    </header>
+
+    <main id="page"></main>
   </div>
 
   <dialog id="dialog" aria-labelledby="dialog-title">

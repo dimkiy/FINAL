@@ -1,14 +1,16 @@
 from fastapi import FastAPI, HTTPException, status, UploadFile, Depends, Form
+from fastapi.middleware.cors import CORSMiddleware
 from typing import Annotated
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from enum import Enum
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+import base64
 import hashlib
 import secrets
 from pydantic import BaseModel, EmailStr, SecretStr, Field
 from test_data import (
     TEST_PASSWORD, TEST_USERS, TEST_APPLICATIONS, TEST_VACATIONS,
-    TEST_DOCUMENTS, TEST_WIKI_CATEGORIES, TEST_WIKI_ARTICLES
+    TEST_DOCUMENTS, TEST_WIKI_CATEGORIES, TEST_WIKI_ARTICLES, TEST_POSTS
 )
 
 app = FastAPI(
@@ -26,6 +28,13 @@ app = FastAPI(
         {"name": "Посты", "description": "Посты сотрудников"},
         {"name": "Справочники", "description": "Списки должностей и подразделений для форм и фильтров"},
     ]
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_methods=["*"],
+    allow_headers=["*"]
 )
 
 users = []
@@ -218,8 +227,8 @@ class AddVacation(BaseModel):
 
 class AddPost(BaseModel):
     name: str = Field(..., min_length=5, max_length=45)
-    avatar: UploadFile
-    description: str
+    description: str = Field(..., min_length=1, max_length=2000)
+    avatar: UploadFile | None = None
 
 
 class AddDocuments(BaseModel):
@@ -561,12 +570,22 @@ def add_post(
     post: Annotated[AddPost, Form()],
     user: dict = Depends(get_current_user)
 ):
+    image = None
+    if post.avatar is not None and post.avatar.filename:
+        if not (post.avatar.content_type or "").startswith("image/"):
+            raise HTTPException(status_code=400, detail="Можно прикрепить только картинку")
+        data = post.avatar.file.read()
+        if len(data) > 2 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="Картинка должна быть не больше 2 МБ")
+        image = f"data:{post.avatar.content_type};base64,{base64.b64encode(data).decode()}"
+
     new_post = {
         "id": next_id("posts", posts),
         "name": post.name,
         "description": post.description,
-        "avatar": post.avatar.filename,
-        "author_id": user["id"]
+        "image": image,
+        "author_id": user["id"],
+        "created_at": datetime.now()
     }
 
     posts.append(new_post)
@@ -576,7 +595,7 @@ def add_post(
 
 @app.get("/posts", tags=["Посты"])
 def get_posts():
-    return [with_author(p) for p in posts]
+    return [with_author(p) for p in sorted(posts, key=lambda p: p["created_at"], reverse=True)]
 
 
 @app.post("/documents", status_code=status.HTTP_201_CREATED, tags=["Документы"])
@@ -917,6 +936,16 @@ def seed_test_data():
         wiki_categories.append({"id": i, "name": name})
 
     now = datetime.now()
+    for i, post in enumerate(TEST_POSTS, start=1):
+        posts.append({
+            "id": i,
+            "name": post["name"],
+            "description": post["description"],
+            "image": None,
+            "author_id": post["author_id"],
+            "created_at": now - timedelta(hours=post["hours_ago"])
+        })
+
     for i, article in enumerate(TEST_WIKI_ARTICLES, start=1):
         wiki_articles.append({
             "id": i,

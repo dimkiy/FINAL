@@ -570,9 +570,27 @@ def add_documents(
 
     return with_author(new_document)
 
+# Каталог документов с поиском по названию и тексту и фильтром по автору
+# Примеры: /documents?search=отпуск, /documents?author_id=1, /documents?search=правила&author_id=1
 @app.get("/documents")
-def get_documents(current_user: dict = Depends(get_current_user)):
-    return [with_author(d) for d in documents]
+def get_documents(
+    search: str | None = None,
+    author_id: int | None = None,
+    current_user: dict = Depends(get_current_user)
+):
+    result = documents
+
+    if search:
+        text = search.lower()
+        result = [
+            d for d in result
+            if text in d["name"].lower() or text in d["content"].lower()
+        ]
+
+    if author_id:
+        result = [d for d in result if d["author_id"] == author_id]
+
+    return [with_author(d) for d in result]
 
 @app.get("/documents/{document_id}")
 def see_documents(document_id: int, current_user: dict = Depends(get_current_user)):
@@ -782,12 +800,115 @@ def delete_wiki_article(article_id: int, current_user: dict = Depends(get_curren
     wiki_history[:] = [h for h in wiki_history if h["article_id"] != article_id]
     return {"message": "Статья удалена"}
 
-@app.get("/birthday/{birthday_id}")
-def get_birthday(birthday_id: int):
-    for day in users:
-        if day["birth_day"] == birthday_id:
-            return day
-    raise HTTPException(status_code=400, detail="Такая категория уже есть")
+def next_birthday(birth_day: date, today: date) -> date:
+    def in_year(year: int) -> date:
+        try:
+            return birth_day.replace(year=year)
+        except ValueError:
+            return date(year, 2, 28)
+
+    birthday = in_year(today.year)
+    if birthday < today:
+        birthday = in_year(today.year + 1)
+    return birthday
+
+
+# Ближайшие дни рождения сотрудников, от ближайшего к дальнему
+# Примеры: /birthdays (на 30 дней вперёд), /birthdays?days=7, /birthdays?days=0 (только сегодня)
+@app.get("/birthdays")
+def get_birthdays(days: int = 30, current_user: dict = Depends(get_current_user)):
+    if not 0 <= days <= 366:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="days должен быть от 0 до 366"
+        )
+
+    today = date.today()
+    result = []
+    for user in users:
+        birthday = next_birthday(user["birth_day"], today)
+        days_left = (birthday - today).days
+        if days_left <= days:
+            result.append({
+                "id": user["id"],
+                "name": user["name"],
+                "two_name": user["two_name"],
+                "job_name": DEPARTMENT_LABELS[Department(user["job"])],
+                "birth_day": user["birth_day"],
+                "next_birthday": birthday,
+                "days_left": days_left,          # 0 — сегодня
+                "turns": birthday.year - user["birth_day"].year   # сколько исполнится
+            })
+
+    return sorted(result, key=lambda b: b["days_left"])
+
+
+# ======================= Единый поиск =======================
+
+# Кусок текста вокруг найденного слова, чтобы показать его в результатах поиска
+def snippet(text: str, query: str, width: int = 40) -> str:
+    pos = text.lower().find(query)
+    if pos == -1:
+        return text[:width * 2] + ("…" if len(text) > width * 2 else "")
+    start = max(pos - width, 0)
+    end = min(pos + len(query) + width, len(text))
+    return ("…" if start > 0 else "") + text[start:end] + ("…" if end < len(text) else "")
+
+
+# Поиск сразу по сотрудникам, документам и статьям Wiki
+# Пример: /search?q=отпуск
+@app.get("/search")
+def search_all(q: str, current_user: dict = Depends(get_current_user)):
+    text = q.strip().lower()
+    if len(text) < 2:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Введите хотя бы 2 символа"
+        )
+
+    found_users = []
+    for u in users:
+        job_name = DEPARTMENT_LABELS[Department(u["job"])]
+        role_name = POSITION_LABELS[Position(u["role"])]
+        if any(text in field.lower() for field in
+               (u["name"], u["two_name"], u["email"], job_name, role_name)):
+            found_users.append({
+                "id": u["id"],
+                "name": u["name"],
+                "two_name": u["two_name"],
+                "role_name": role_name,
+                "job_name": job_name
+            })
+
+    found_documents = []
+    for d in documents:
+        if text in d["name"].lower() or text in d["content"].lower():
+            author = get_user_or_none(d["author_id"])
+            found_documents.append({
+                "id": d["id"],
+                "name": d["name"],
+                "snippet": snippet(d["content"], text),
+                "author_name": f'{author["name"]} {author["two_name"]}' if author else None
+            })
+
+    found_articles = []
+    for a in wiki_articles:
+        if text in a["title"].lower() or text in a["content"].lower():
+            category = next((c for c in wiki_categories if c["id"] == a["category_id"]), None)
+            found_articles.append({
+                "id": a["id"],
+                "title": a["title"],
+                "snippet": snippet(a["content"], text),
+                "category_name": category["name"] if category else None
+            })
+
+    return {
+        "query": q,
+        "total": len(found_users) + len(found_documents) + len(found_articles),
+        "users": found_users,
+        "documents": found_documents,
+        "articles": found_articles
+    }
 
 
 # ======================= Тестовые данные =======================

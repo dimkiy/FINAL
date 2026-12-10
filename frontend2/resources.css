@@ -53,9 +53,9 @@ MIT License, Copyright (c) icochran10 */
 .section-view>h2 {margin:24px 0 10px}
 @media(prefers-reduced-motion:no-preference){.section-view{animation:enter .24s ease-out}}
 .story-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:18px}
-.story-card{--paper:#e5eada;--dark:#23483d;--mid:#6f987b;--light:#c5d4a6;overflow:hidden;border-radius:18px;background:var(--paper);color:#18261e;border:1px solid var(--line)}
-.story-card[data-tone="1"]{--paper:#e5eef1;--dark:#28526a;--mid:#77a7af;--light:#bddcd5}
-.story-card[data-tone="2"]{--paper:#f3e9dc;--dark:#85513d;--mid:#ce916e;--light:#e8c59c}
+.story-card{--paper:var(--panel);--dark:#0a0b0b;--mid:#2c2f31;--light:#1d1f21;overflow:hidden;border-radius:18px;background:var(--paper);color:var(--text);border:1px solid var(--line)}
+.story-card[data-tone="1"]{--mid:#3a3d40;--light:#232527}
+.story-card[data-tone="2"]{--mid:#26412f;--light:#18201b}
 .story-open,.story-open:hover{display:block;width:100%;text-align:left;border:0;border-radius:0;padding:0;background:transparent;color:inherit;filter:none}
 .story-open:focus-visible{outline-offset:-4px}
 .story-art{display:block;height:clamp(120px,12vw,180px);position:relative;overflow:hidden;background:var(--light);isolation:isolate}

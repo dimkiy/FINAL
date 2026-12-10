@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Портал сотрудников</title>
   <link rel="stylesheet" href="styles.css">
-  <script src="data.js" defer></script>
+  <script src="api.js" defer></script>
   <link rel="stylesheet" href="widgets-build/portal.css">
   <script src="widgets-build/portal.js" defer></script>
   <link rel="stylesheet" href="resources.css">
@@ -16,6 +16,8 @@
   <script src="carousel.js" defer></script>
   <script src="resources.js" defer></script>
   <script src="sections.js" defer></script>
+  <script src="leave.js" defer></script>
+  <script src="reflective.js" defer></script>
   <script src="menu.js" defer></script>
   <script src="register.js" defer></script>
   <script src="app.js" defer></script>
@@ -67,9 +69,9 @@
 
   <details>
     <summary>Доступ для демонстрации</summary>
-    <p>Сотрудник — anna@example.org</p>
-    <p>Администратор — maria@example.org</p>
-    <p>Пароль для обоих — demo2026</p>
+    <p>Сотрудник — smirnova@ecology.ru</p>
+    <p>Администратор (CEO) — ceo@ecology.ru</p>
+    <p>Пароль для обоих — 1234</p>
       </details>
     </form>
 
@@ -82,7 +84,7 @@
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
           <circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>
         </svg>
-        <input id="register-name" name="name" placeholder="Иванова Анна Сергеевна" autocomplete="name" required>
+        <input id="register-name" name="name" placeholder="Иванова Анна" autocomplete="name" required>
       </div>
 
       <label for="register-email">Рабочая почта</label>
@@ -93,19 +95,18 @@
 
       <div class="form-row">
         <div>
-          <label for="register-department">Подразделение</label>
+          <label for="register-phone">Телефон</label>
           <div class="inputForm">
-            <input id="register-department" name="department" list="register-departments" placeholder="Лаборатория" required>
+            <input id="register-phone" name="phone" type="tel" placeholder="+79170000000" autocomplete="tel" pattern="\+?[\d\s()\-]{10,20}" required>
           </div>
         </div>
         <div>
-          <label for="register-job">Должность</label>
+          <label for="register-birthday">Дата рождения</label>
           <div class="inputForm">
-            <input id="register-job" name="job" placeholder="Химик-аналитик" required>
+            <input id="register-birthday" name="birthday" type="date" min="1900-01-01" required>
           </div>
         </div>
       </div>
-      <datalist id="register-departments"></datalist>
 
       <div class="form-row">
         <div>
@@ -158,9 +159,5 @@
     </main>
   </div>
 
-  <dialog id="dialog" aria-labelledby="dialog-title">
-    <button id="close" class="close" aria-label="Закрыть окно">×</button>
-    <div id="detail"></div>
-  </dialog>
 </body>
 </html>

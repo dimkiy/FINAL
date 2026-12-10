@@ -12,79 +12,85 @@ document.addEventListener('click', event => {
   if (toggle) showAuth(toggle.dataset.auth);
 });
 
-document.querySelector('#register-form').addEventListener('focusin', () => {
-  const list = document.querySelector('#register-departments');
-  if (list.children.length) return;
-  list.innerHTML = [...new Set(db.people.map(p => p.department))].map(d => `<option value="${esc(d)}">`).join('');
-});
+document.querySelector('#register-birthday').max = new Date().toISOString().slice(0, 10);
 
-document.querySelector('#register-form').onsubmit = event => {
+document.querySelector('#register-form').onsubmit = async event => {
   event.preventDefault();
   const form = event.currentTarget;
   const message = form.querySelector('#register-message');
+  const button = form.querySelector('[type="submit"]');
   const v = Object.fromEntries([...new FormData(form)].map(([k, s]) => [k, String(s).trim()]));
-  v.email = v.email.toLowerCase();
+  const [twoName, ...rest] = v.name.split(/\s+/);
   message.className = '';
 
   let problem = '';
-  if (v.name.split(/\s+/).length < 2) problem = 'Укажите фамилию и имя.';
+  if (!rest.length) problem = 'Укажите фамилию и имя.';
   else if (v.password.length < 6) problem = 'Пароль должен быть не короче 6 символов.';
   else if (v.password !== v.repeat) problem = 'Пароли не совпадают.';
-  else if (allAccounts().some(a => a.email === v.email)) problem = 'Сотрудник с такой почтой уже зарегистрирован.';
-  else if (db.applications.some(a => a.email === v.email && a.status === 'pending')) problem = 'Заявка с этой почтой уже ждёт проверки.';
   if (problem) {
     message.textContent = problem;
     message.className = 'is-error';
     return;
   }
 
-  db.applications = db.applications.filter(a => a.email !== v.email);
-  db.applications.unshift({
-    id: crypto.randomUUID(),
-    name: v.name, email: v.email, department: v.department, job: v.job, password: v.password,
-    status: 'pending', created: new Date().toLocaleString('ru-RU')
-  });
-  save();
-  form.reset();
-  message.textContent = 'Заявка отправлена. Администратор проверит её, после этого можно будет войти.';
-  message.className = 'is-done';
+  button.disabled = true;
+  try {
+    const result = await api('/register', {method: 'POST', body: {
+      name: rest.join(' '), two_name: twoName,
+      phone_number: v.phone.replace(/[^\d+]/g, ''),
+      email: v.email.toLowerCase(), password: v.password, birth_day: v.birthday
+    }});
+    form.reset();
+    message.textContent = result.application_id
+      ? 'Заявка отправлена. Администратор проверит её, после этого можно будет войти.'
+      : result.message;
+    message.className = 'is-done';
+  } catch (error) {
+    message.textContent = error.message;
+    message.className = 'is-error';
+  } finally {
+    button.disabled = false;
+  }
 };
 
 function applicationsPanel() {
-  const pending = db.applications.filter(a => a.status === 'pending');
+  const options = list => list.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
   return `<section class="card applications">
     <h2>Заявки на регистрацию</h2>
-    ${pending.map(a => `<article class="application">
+    ${db.applications.map(a => `<article class="application" data-application-id="${esc(a.id)}">
       <div>
         <strong>${esc(a.name)}</strong>
-        <small>${esc(a.job)} · ${esc(a.department)}</small>
-        <small>${esc(a.email)} · ${esc(a.created)}</small>
+        <small>${esc(a.email)} · ${esc(a.phone)}</small>
+        <small>Дата рождения: ${esc(dateRu(a.birthDate))}</small>
+        <div class="application__roles">
+          <select name="role" aria-label="Должность">${options(db.positions.filter(p => p.value !== 'CEO'))}</select>
+          <select name="job" aria-label="Подразделение">${options(db.departments)}</select>
+        </div>
       </div>
       <div class="application__actions">
-        <button type="button" class="primary" data-application="accept" data-id="${esc(a.id)}">Принять</button>
+        <button type="button" class="primary" data-application="approve" data-id="${esc(a.id)}">Принять</button>
         <button type="button" data-application="reject" data-id="${esc(a.id)}">Отклонить</button>
       </div>
     </article>`).join('') || '<p>Новых заявок нет.</p>'}
   </section>`;
 }
 
-document.addEventListener('click', event => {
+document.addEventListener('click', async event => {
   const button = event.target.closest('[data-application]');
   if (!button || !user?.admin) return;
-  const application = db.applications.find(a => a.id === button.dataset.id);
-  if (!application) return;
-  if (button.dataset.application === 'accept') {
-    const id = crypto.randomUUID();
-    db.people.push({
-      id, name: application.name, department: application.department, job: application.job,
-      email: application.email, phone: '', birthday: ''
-    });
-    db.accounts.push({email: application.email, password: application.password, personId: id, admin: false});
-    application.status = 'accepted';
-  } else {
-    application.status = 'rejected';
+  const id = button.dataset.id;
+  const card = button.closest('.application');
+  const action = button.dataset.application;
+  const body = action === 'approve'
+    ? {role: card.querySelector('[name=role]').value, job: card.querySelector('[name=job]').value}
+    : undefined;
+  card.querySelectorAll('button').forEach(b => { b.disabled = true; });
+  try {
+    await api(`/ceo/applications/${id}/${action}`, {method: 'POST', body});
+    await refresh();
+    render();
+  } catch (error) {
+    window.alert(error.message);
+    card.querySelectorAll('button').forEach(b => { b.disabled = false; });
   }
-  delete application.password;
-  save();
-  render();
 });

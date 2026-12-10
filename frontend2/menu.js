@@ -63,7 +63,7 @@ function buildMenu() {
 }
 
 function placeMarker() {
-  const nav = $('#nav');
+  const nav = document.querySelector('#nav');
   const marker = nav.querySelector('.branched-menu__marker');
   if (!marker) return;
   const current = nav.querySelector('[aria-current="page"]');

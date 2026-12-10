@@ -1,12 +1,16 @@
 const recordFields = {
-  people: {name:'ФИО', department:'Подразделение', job:'Должность', email:'Почта', phone:'Телефон', birthday:'День рождения (ММ-ДД)'},
-  leave: {personId:'Сотрудник', start:'Начало', end:'Окончание'},
+  people: {role:'Должность', dept:'Подразделение'},
   docs: {title:'Название', category:'Категория', body:'Текст документа'},
   wiki: {title:'Название', category:'Категория', body:'Текст статьи'},
   posts: {title:'Заголовок', body:'Текст публикации'}
 };
 
+const kinds = {posts:'Пост', docs:'Документ', wiki:'База знаний', people:'Сотрудник', leave:'Отпуск'};
+const backLinks = {posts:['home','Главная'], docs:['docs','Документы'], wiki:['wiki','База знаний'], people:['people','Сотрудники'], leave:['leave','Отпуска']};
+const uploads = {posts:'image/*', docs:''};
+
 let postCarousel = null;
+let reflectiveCards = [];
 
 function postSlide(p, i) {
   const art = isImage(p.file)
@@ -18,7 +22,7 @@ function postSlide(p, i) {
       <small>${esc(dateRu(p.date))} · ${esc(p.author)}</small>
       <strong>${esc(p.title)}</strong>
       <p>${esc(p.body)}</p>
-      <button type="button" class="post-slide__open" data-record="posts/${esc(p.id)}">Читать полностью</button>
+      <a class="post-slide__open" href="#posts/${esc(p.id)}">Читать полностью</a>
     </div>
   </article>`;
 }
@@ -42,7 +46,43 @@ function mountPosts() {
     loop: true, label: 'Посты компании'
   });
 }
-const uploads = {posts:'image/*', docs:''};
+
+function idNumber(id) {
+  let hash = 0;
+  for (const ch of String(id)) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  const digits = String(hash).padStart(10, '7') + String(hash * 7 % 99).padStart(2, '0');
+  return digits.slice(0, 4) + ' ' + digits.slice(4, 8) + ' ' + digits.slice(8, 12);
+}
+
+function onLeaveNow(p) {
+  const today = localDate(new Date());
+  return db.leave.some(l => l.personId === p.id && l.status === 'approved' && l.start <= today && today <= l.end);
+}
+
+function reflectiveHost(p) {
+  return `<div class="reflective-host" data-reflective="${esc(p.id)}"></div>`;
+}
+
+function mountReflective() {
+  for (const card of reflectiveCards) card.destroy();
+  reflectiveCards = [];
+  for (const host of document.querySelectorAll('[data-reflective]')) {
+    const p = person(host.dataset.reflective);
+    if (!p) continue;
+    const away = onLeaveNow(p);
+    reflectiveCards.push(window.ReflectiveCard(host, {
+      name: p.name,
+      role: `${p.job} · ${p.department}`,
+      badge: p.role === 'CEO' ? 'Администратор' : 'Сотрудник',
+      status: away ? 'В отпуске' : 'На работе',
+      statusColor: away ? '#f2b84b' : '#4ade80',
+      idValue: idNumber(p.id),
+      photo: p.avatar || '',
+      initials: initialsOf(p.name),
+      theme: document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'
+    }));
+  }
+}
 
 function isImage(file) {
   return Boolean(file?.data && file.type?.startsWith('image/'));
@@ -51,13 +91,29 @@ function isImage(file) {
 function attachment(file) {
   if (!file?.data) return '';
   if (isImage(file)) return `<img class="attachment-image" src="${esc(file.data)}" alt="${esc(file.name)}">`;
-  return `<a class="attachment-link" href="${esc(file.data)}" download="${esc(file.name)}">Скачать «${esc(file.name)}» · ${fileSize(file.size)}</a>`;
+  return `<a class="attachment-file" href="${esc(file.data)}" download="${esc(file.name)}">
+    <span class="resource-icon">${navIcon('docs')}</span>
+    <span class="resource-text"><b>${esc(file.name)}</b><small>${fileSize(file.size)} · скачать</small></span>
+  </a>`;
 }
 
-function management(type,id='') {
-  if (!user.admin) return '';
-  return `<div class="actions"><button data-edit="${type}" data-id="${esc(id)}">${id?'Изменить':'Добавить'}</button>
-    ${id?`<button data-remove="${type}" data-id="${esc(id)}">Удалить</button>`:''}</div>`;
+// Права совпадают с backend: должности меняет только CEO, статьи вики правят все,
+// остальное изменяет и удаляет автор или CEO.
+function canEdit(type, row) {
+  if (type === 'people') return user.admin;
+  if (type === 'wiki') return true;
+  return user.admin || row?.authorId === user.personId;
+}
+
+function canRemove(type, row) {
+  return type !== 'people' && (user.admin || row?.authorId === user.personId);
+}
+
+function management(type, id = '', row = null) {
+  if (!id) return type === 'people' ? '' : `<div class="actions"><a class="button-primary" href="#${type}/new">Добавить</a></div>`;
+  const edit = canEdit(type, row) ? `<a class="button-ghost" href="#${type}/${encodeURIComponent(id)}/edit">${type === 'people' ? 'Сменить должность' : 'Изменить'}</a>` : '';
+  const remove = canRemove(type, row) ? `<button type="button" class="button-danger" data-remove="${type}" data-id="${esc(id)}">Удалить</button>` : '';
+  return edit || remove ? `<div class="actions">${edit}${remove}</div>` : '';
 }
 
 function plural(n, one, few, many) {
@@ -74,8 +130,18 @@ function pageHead(title, text = '', actions = '') {
   </header>`;
 }
 
+function crumbs(type) {
+  const [href, label] = backLinks[type];
+  return `<a class="crumbs" href="#${href}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>${label}</a>`;
+}
+
 function emptyState(title, text) {
   return `<div class="empty-state"><b>${esc(title)}</b><p>${esc(text)}</p></div>`;
+}
+
+function initialsOf(name) {
+  const words = String(name).trim().split(/\s+/);
+  return words[0][0] + (words.length > 1 ? words[words.length > 2 ? 2 : 1][0] : '');
 }
 
 function photoOf(p, className) {
@@ -89,7 +155,7 @@ function notices() {
     date.setDate(date.getDate()+offset);
     const iso=localDate(date);
     for(const p of db.people.filter(p=>p.birthday===iso.slice(5))) items.push({iso,kind:'birthday',text:'День рождения — '+p.name});
-    for(const l of db.leave.filter(l=>l.start===iso)) items.push({iso,kind:'leave',text:'Начало отпуска — '+titleOf('leave',l)});
+    for(const l of db.leave.filter(l=>l.start===iso && l.status==='approved')) items.push({iso,kind:'leave',text:'Начало отпуска — '+titleOf('leave',l)});
   }
   if(!items.length) return emptyState('Всё спокойно','На ближайшие семь дней событий нет.');
   return `<ul class="notice-list">${items.map(n=>`<li data-kind="${n.kind}">
@@ -100,23 +166,42 @@ function notices() {
 function peopleGrid() {
   const departments=[...new Set(db.people.map(p=>p.department))];
   return pageHead('Сотрудники',`${db.people.length} ${plural(db.people.length,'человек','человека','человек')} · ${departments.length} ${plural(departments.length,'подразделение','подразделения','подразделений')}`,management('people'))+
-    `<div class="person-grid">${db.people.map(p=>`<button class="person-tile" data-record="people/${esc(p.id)}">
+    `<div class="person-grid">${db.people.map(p=>`<a class="person-tile" href="#people/${esc(p.id)}">
       ${photoOf(p,'person-tile__photo')}
       <b>${esc(p.name)}</b>
       <small>${esc(p.job)}</small>
       <span class="person-tile__dept">${esc(p.department)}</span>
-    </button>`).join('')}</div>`;
+    </a>`).join('')}</div>`;
 }
 
-function leaveView() {
-  const rows=db.leave.filter(l=>!department || person(l.personId)?.department===department)
-    .sort((a,b)=>a.start.localeCompare(b.start));
-  return pageHead('Отпуска','Кто и когда отсутствует',management('leave'))+
-    `<div class="page-grid page-grid--leave">
-      <section class="leave-widget" id="leave-widget">${vacationWidget()}</section>
-      <section class="card"><h2>График по сотрудникам<span class="count">${rows.length}</span></h2>
-        <div class="resource-list">${rows.map(l=>entry('leave',l)).join('') || '<p>Отпусков нет.</p>'}</div>
-      </section>
+function leaveList(rows, empty) {
+  return rows.length
+    ? `<div class="resource-list">${rows.map(l=>`<a class="leave-row" href="#leave/${esc(l.id)}">
+        <span class="status-dot" data-status="${l.status}"></span>
+        <span class="resource-text"><b>${dateRu(l.start)} — ${dateRu(l.end)}</b><small>${LEAVE_STATUS[l.status]} · ${leaveDays(l)} ${plural(leaveDays(l),'день','дня','дней')}</small></span>
+      </a>`).join('')}</div>`
+    : `<p>${empty}</p>`;
+}
+
+function contactsCard(p) {
+  const fact=(label,value,href)=>value?`<div><dt>${label}</dt><dd>${href?`<a href="${href}">${esc(value)}</a>`:esc(value)}</dd></div>`:'';
+  return `<section class="card"><h2>Контакты</h2><dl class="sheet-facts">
+    ${fact('Почта',p.email,'mailto:'+p.email)}
+    ${fact('Телефон',p.phone,'tel:'+String(p.phone).replace(/[^\d+]/g,''))}
+    ${fact('Подразделение',p.department)}
+    ${fact('День рождения',p.birthday?p.birthday.split('-').reverse().join('.'):'')}
+  </dl></section>`;
+}
+
+function personPage(p) {
+  const rows=db.leave.filter(l=>l.personId===p.id).sort((a,b)=>a.start.localeCompare(b.start));
+  return crumbs('people')+`<div class="person-layout">
+      ${reflectiveHost(p)}
+      <div class="person-layout__main">
+        <header class="page-head"><div><span class="kicker">${esc(p.department)}</span><h1>${esc(p.name)}</h1><p>${esc(p.job)}</p></div>${management('people',p.id,p)}</header>
+        ${contactsCard(p)}
+        <section class="card"><h2>Отпуска<span class="count">${rows.length}</span></h2>${leaveList(rows,'Отпусков не запланировано.')}</section>
+      </div>
     </div>`;
 }
 
@@ -124,38 +209,96 @@ function profileView() {
   const me=person(user.personId);
   const myLeave=db.leave.filter(l=>l.personId===me.id).sort((a,b)=>a.start.localeCompare(b.start));
   const saved=favorites().length;
-  const fact=(label,value)=>value?`<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`:'';
-  return `<section class="profile-hero">
-      ${photoOf(me,'profile-hero__photo')}
-      <div class="profile-hero__text">
-        <span class="sheet-kicker">${user.admin?'Администратор':'Сотрудник'}</span>
-        <h1>${esc(me.name)}</h1>
-        <p>${esc(me.job)} · ${esc(me.department)}</p>
+  return `<div class="person-layout">
+      ${reflectiveHost(me)}
+      <div class="person-layout__main">
+        <header class="page-head"><div><span class="kicker">Мой кабинет</span><h1>${esc(me.name)}</h1><p>${esc(me.job)} · ${esc(me.department)}</p></div></header>
+        ${user.admin?applicationsPanel():''}
+        <div class="page-grid">
+          <section class="card"><h2>Мои отпуска<span class="count">${myLeave.length}</span></h2>
+            ${leaveList(myLeave,'Отпусков не запланировано.')}
+            <a class="button-ghost" href="#leave/new">Запланировать отпуск</a>
+          </section>
+          <section class="card"><h2>Уведомления</h2>${notices()}</section>
+        </div>
+        <div class="page-grid">
+          ${contactsCard(me)}
+          <a class="card stat-card" href="#favorites">
+            <span class="stat-card__value">${saved}</span>
+            <span>${plural(saved,'материал','материала','материалов')} в избранном</span>
+            <small>Открыть избранное →</small>
+          </a>
+        </div>
       </div>
-      <dl class="sheet-facts">
-        ${fact('Почта',me.email)}${fact('Телефон',me.phone)}${fact('День рождения',me.birthday?me.birthday.split('-').reverse().join('.'):'')}
-      </dl>
-    </section>
-    <div class="page-grid">
-      ${user.admin?applicationsPanel():''}
-      <section class="card"><h2>Мои отпуска<span class="count">${myLeave.length}</span></h2>
-        <div class="resource-list">${myLeave.map(l=>entry('leave',l)).join('') || '<p>Отпусков не запланировано.</p>'}</div>
-      </section>
-      <section class="card"><h2>Уведомления</h2>${notices()}</section>
-      <a class="card stat-card" href="#favorites">
-        <span class="stat-card__value">${saved}</span>
-        <span>${plural(saved,'материал','материала','материалов')} в избранном</span>
-        <small>Открыть избранное →</small>
-      </a>
     </div>`;
 }
 
-function portalSection(type) {
-  if(type==='home') return dashboard();
-  if(type==='people') return peopleGrid();
-  if(type==='leave') return leaveView();
-  if(type==='profile') return profileView();
-  return sectionContent(type);
+function related(type,row) {
+  let rows=[];
+  if(type==='docs') rows=db.docs.filter(d=>d.category===row.category && d.id!==row.id);
+  if(type==='wiki') rows=db.wiki.filter(w=>w.category===row.category && w.id!==row.id);
+  if(type==='posts') rows=db.posts.filter(p=>p.id!==row.id).slice(0,5);
+  const title={docs:'Ещё в папке',wiki:'Ещё в категории',posts:'Другие посты'}[type];
+  return `<aside class="card detail-aside"><h2>${title}</h2>${rows.length?`<div class="resource-list">${rows.map(r=>entry(type,r)).join('')}</div>`:'<p>Больше ничего нет.</p>'}</aside>`;
+}
+
+function detailPage(type,row) {
+  if(!row) return crumbs(type)+emptyState('Не найдено','Возможно, запись удалили.');
+  if(type==='people') return personPage(row);
+  const kicker=[kinds[type],subtitle(type,row)].filter(Boolean).join(' · ');
+  const history=type==='wiki'&&row.history?.length
+    ? `<details class="detail-history"><summary>История изменений · ${row.history.length}</summary>${row.history.map(v=>`<article><small>${esc(v.at)} · ${esc(v.author)}</small><h3>${esc(v.title)}</h3><p class="body-text">${esc(v.body)}</p></article>`).join('')}</details>` : '';
+  return crumbs(type)+`<div class="detail-layout">
+      <article class="card detail">
+        <span class="kicker">${esc(kicker)}</span>
+        <h1>${esc(titleOf(type,row))}</h1>
+        <div class="detail-toolbar">${star(type,row.id)}${management(type,row.id,row)}</div>
+        ${attachment(row.file)}
+        <p class="body-text detail-text">${esc(row.body)}</p>
+        ${history}
+      </article>
+      ${related(type,row)}
+    </div>`;
+}
+
+function editPage(type,id) {
+  const old=id?db[type]?.find(r=>r.id===id):null;
+  if(!Object.hasOwn(recordFields,type) || (id && !old)) return crumbs(type)+emptyState('Не найдено','Возможно, запись удалили.');
+  if(id ? !canEdit(type,old) : type==='people') return crumbs(type)+emptyState('Нет доступа','Изменять эту запись может только автор или администратор.');
+  const choices=(name,list)=>`<select name="${name}">${list.map(o=>`<option value="${esc(o.value)}" ${old?.[name]===o.value?'selected':''}>${esc(o.label)}</option>`).join('')}</select>`;
+  const inputs=Object.entries(recordFields[type]).map(([key,label])=>{
+    const value=esc(old?.[key]);
+    let field;
+    if(key==='role') field=choices('role',db.positions);
+    else if(key==='dept') field=choices('dept',db.departments);
+    else if(key==='body') field=`<textarea required name="body">${value}</textarea>`;
+    else if(key==='category') field=`<input required name="category" list="category-list" value="${value}"><datalist id="category-list">${[...new Set(db[type].map(r=>r.category))].map(c=>`<option value="${esc(c)}">`).join('')}</datalist>`;
+    else field=`<input required name="${key}" type="${['start','end'].includes(key)?'date':key==='email'?'email':'text'}" value="${value}">`;
+    return `<label class="${key==='body'?'wide':''}">${label}${field}</label>`;
+  });
+  if(Object.hasOwn(uploads,type)) inputs.push(`<div class="upload-field wide"><span>${type==='posts'?'Картинка к посту':'Файл документа'}</span>${fileUpload('file',uploads[type],old?.file)}</div>`);
+  const back=old?`#${type}/${encodeURIComponent(old.id)}`:`#${backLinks[type][0]}`;
+  const heading=type==='people'?old.name:old?'Редактирование':'Новая запись';
+  return crumbs(type)+pageHead(heading,type==='people'?'Должность и подразделение':kinds[type])+
+    `<form id="record-form" class="card edit-form" data-type="${type}" data-id="${esc(old?.id ?? '')}">
+      <div class="edit-form__fields">${inputs.join('')}</div>
+      <p role="alert"></p>
+      <div class="form-actions"><a class="button-ghost" href="${back}">Отмена</a><button class="button-primary">Сохранить</button></div>
+    </form>`;
+}
+
+function portalSection(path) {
+  const {route,id,action}=path;
+  if(id==='new' || action==='edit') {
+    if(route==='leave' && id==='new') return leaveView('new');
+    return editPage(route,id==='new'?'':id);
+  }
+  if(route==='leave') return leaveView(id);
+  if(id) return detailPage(route,db[route]?.find(r=>r.id===id));
+  if(route==='home') return dashboard();
+  if(route==='people') return peopleGrid();
+  if(route==='profile') return profileView();
+  return sectionContent(route);
 }
 
 function results(query) {
@@ -172,94 +315,39 @@ function results(query) {
       : emptyState('Ничего не нашлось','Попробуйте другое слово или часть фамилии.'));
 }
 
-const kinds = {posts:'Пост', docs:'Документ', wiki:'База знаний', people:'Сотрудник', leave:'Отпуск'};
-
-function initialsOf(name) {
-  const words = String(name).trim().split(/\s+/);
-  return words[0][0] + (words.length > 1 ? words[1][0] : '');
-}
-
-function personSheet(p) {
-  const photo = p.avatar
-    ? `<img src="${esc(p.avatar)}" alt="">`
-    : `<span>${esc(initialsOf(p.name))}</span>`;
-  const contact = (label, value, href) => value
-    ? `<div><dt>${label}</dt><dd>${href ? `<a href="${href}">${esc(value)}</a>` : esc(value)}</dd></div>` : '';
-  return `<div class="sheet-person">
-      <div class="sheet-person__photo">${photo}</div>
-      <div><strong>${esc(p.job)}</strong><small>${esc(p.department)}</small></div>
-    </div>
-    <dl class="sheet-facts">
-      ${contact('Почта', p.email, 'mailto:' + p.email)}
-      ${contact('Телефон', p.phone, 'tel:' + String(p.phone).replace(/[^\d+]/g, ''))}
-      ${p.birthday ? contact('День рождения', p.birthday.split('-').reverse().join('.')) : ''}
-    </dl>`;
-}
-
-function showEntry(type,row){
-  let content='';
-  if(type==='people') content=personSheet(row);
-  else if(type==='leave') content=`<dl class="sheet-facts"><div><dt>Период</dt><dd>${esc(subtitle(type,row))}</dd></div><div><dt>Подразделение</dt><dd>${esc(person(row.personId)?.department)}</dd></div></dl>`;
-  else content=`${attachment(row.file)}<p class="body-text sheet-text">${esc(row.body)}</p>`;
-  if(type==='wiki' && row.history?.length) content+=`<details class="sheet-history"><summary>История изменений · ${row.history.length}</summary>${row.history.map(v=>`<article><small>${esc(v.at)} · ${esc(v.author)}</small><h3>${esc(v.title)}</h3><p class="body-text">${esc(v.body)}</p></article>`).join('')}</details>`;
-  const kicker=type==='people'||type==='leave' ? kinds[type] : [kinds[type],subtitle(type,row)].filter(Boolean).join(' · ');
-  modal(titleOf(type,row),`${content}<footer class="sheet-actions">${star(type,row.id)}${management(type,row.id)}</footer>`,kicker);
-}
-
-function editEntry(type,id){
-  if(!user?.admin || !Object.hasOwn(recordFields,type)) return;
-  const old=db[type].find(r=>r.id===id);
-  const inputs=Object.entries(recordFields[type]).map(([key,label])=>{
-    const value=esc(old?.[key]);
-    let field;
-    if(key==='personId') field=`<select name="personId">${db.people.map(p=>`<option value="${esc(p.id)}" ${old?.personId===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}</select>`;
-    else if(key==='body') field=`<textarea required name="body">${value}</textarea>`;
-    else field=`<input required name="${key}" type="${['start','end'].includes(key)?'date':key==='email'?'email':'text'}" value="${value}">`;
-    return `<label>${label}${field}</label>`;
-  });
-  if(Object.hasOwn(uploads,type)) inputs.push(`<div class="upload-field"><span>${type==='posts'?'Картинка к посту':'Файл документа'}</span>${fileUpload('file',uploads[type],old?.file)}</div>`);
-  modal(old?'Редактирование':'Новая запись',`<form id="record-form">${inputs.join('')}<p role="alert"></p><button>Сохранить</button></form>`);
-  $('#record-form').onsubmit=async e=>{
-    e.preventDefault();
-    const form=e.currentTarget;
-    const alert=form.querySelector('[role=alert]');
-    const v=Object.fromEntries([...new FormData(form)].filter(([,s])=>typeof s==='string').map(([k,s])=>[k,s.trim()]));
-    let file=null;
-    try { file=await readUpload(form.querySelector('.file-upload__input')); }
-    catch(error){ alert.textContent=error.message; return; }
-    const birthday=new Date('2000-'+v.birthday+'T12:00:00Z');
-    if(Object.values(v).includes('') || (type==='leave' && v.end<v.start) ||
-       (type==='people' && (!Number.isFinite(+birthday)||birthday.toISOString().slice(5,10)!==v.birthday))){
-      alert.textContent='Проверьте поля и даты.';return;
-    }
-    if(file) v.file=file;
-    if(old){
-      if(type==='wiki'){
-        old.history??=[];
-        old.history.unshift({title:old.title,body:old.body,category:old.category,at:new Date().toLocaleString('ru'),author:person(user.personId).name});
-      }
-      Object.assign(old,v);
-    }else{
-      if(type==='posts') Object.assign(v,{date:localDate(new Date()),author:person(user.personId).name});
-      db[type].unshift({id:crypto.randomUUID(),...v});
-    }
-    try { save(); }
-    catch { alert.textContent='Не хватает места в браузере. Выберите файл поменьше.'; return; }
-    $('#dialog').close(); render();
-  };
-}
-
-document.addEventListener('click',e=>{
-  const b=e.target.closest('[data-edit],[data-remove]');
-  if(!b || !user?.admin) return;
-  const id=b.dataset.id;
-  if(b.dataset.edit) return editEntry(b.dataset.edit,id);
-  const type=b.dataset.remove;
-  if(type==='people' && (accounts.some(a=>a.personId===id)||db.leave.some(l=>l.personId===id))){
-    modal('Удаление недоступно','<p>Сотрудник связан с аккаунтом или отпуском.</p>');return;
+document.addEventListener('submit', async e => {
+  if(e.target.id!=='record-form') return;
+  e.preventDefault();
+  const form=e.target;
+  const type=form.dataset.type;
+  const alert=form.querySelector('[role=alert]');
+  const button=form.querySelector('button.button-primary');
+  const v=Object.fromEntries([...new FormData(form)].filter(([,s])=>typeof s==='string').map(([k,s])=>[k,s.trim()]));
+  if(Object.values(v).includes('')){ alert.textContent='Заполните все поля.'; return; }
+  const input=form.querySelector('.file-upload__input');
+  let file=null;
+  try { file=await readUpload(input); }
+  catch(error){ alert.textContent=error.message; return; }
+  alert.textContent='';
+  button.disabled=true;
+  try {
+    const id=await saveRecord(type,form.dataset.id,v,file,input?.files?.[0]);
+    location.hash=type+'/'+encodeURIComponent(id);
+  } catch(error) {
+    alert.textContent=error.message;
+    button.disabled=false;
   }
+});
+
+document.addEventListener('click',async e=>{
+  const b=e.target.closest('[data-remove]');
+  if(!b || !user) return;
+  const id=b.dataset.id;
+  const type=b.dataset.remove;
   if(!confirm('Удалить выбранную запись?')) return;
-  db[type]=db[type].filter(r=>r.id!==id);
+  try { await removeRecord(type,id); }
+  catch(error){ window.alert(error.message); return; }
   for(const k of Object.keys(db.favorites)) db.favorites[k]=db.favorites[k].filter(ref=>ref!==type+'/'+id);
-  save();$('#dialog').close();render();
+  save();
+  location.hash=backLinks[type][0];
 });

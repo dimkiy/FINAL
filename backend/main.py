@@ -1,5 +1,7 @@
 from fastapi import FastAPI, HTTPException, status, UploadFile, Depends, Form
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
 from typing import Annotated
 from fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm
 from enum import Enum
@@ -8,6 +10,7 @@ import base64
 import hashlib
 import secrets
 from pydantic import BaseModel, EmailStr, SecretStr, Field
+import storage
 from test_data import (
     TEST_PASSWORD, TEST_USERS, TEST_APPLICATIONS, TEST_VACATIONS,
     TEST_DOCUMENTS, TEST_WIKI_CATEGORIES, TEST_WIKI_ARTICLES, TEST_POSTS
@@ -37,6 +40,15 @@ app.add_middleware(
     allow_headers=["*"]
 )
 
+
+@app.middleware("http")
+async def save_changes(request, call_next):
+    """После каждого успешного изменения данных сохраняем их в SQLite."""
+    response = await call_next(request)
+    if request.method in {"POST", "PATCH", "PUT", "DELETE"} and response.status_code < 400:
+        storage.save(collections(), tokens)
+    return response
+
 users = []
 posts = []
 applications = []
@@ -46,6 +58,14 @@ wiki_categories = []
 wiki_articles = []
 wiki_history = []
 tokens = {}
+
+
+def collections() -> dict[str, list]:
+    return {
+        "users": users, "applications": applications, "vacations": vacations,
+        "documents": documents, "posts": posts, "wiki_categories": wiki_categories,
+        "wiki_articles": wiki_articles, "wiki_history": wiki_history
+    }
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="login")
 
@@ -231,14 +251,25 @@ class AddPost(BaseModel):
     avatar: UploadFile | None = None
 
 
-class AddDocuments(BaseModel):
+class AttachedFile(BaseModel):
     name: str
+    type: str = ""
+    size: int = Field(..., ge=0, le=2 * 1024 * 1024)
+    data: str
+
+
+class AddDocuments(BaseModel):
+    name: str = Field(..., min_length=1, max_length=150)
     content: str
+    category: str = Field("Общее", min_length=1, max_length=60)
+    file: AttachedFile | None = None
 
 
 class EditDocument(BaseModel):
-    name: str | None = None
+    name: str | None = Field(None, min_length=1, max_length=150)
     content: str | None = None
+    category: str | None = Field(None, min_length=1, max_length=60)
+    file: AttachedFile | None = None
 
 
 class AddWikiCategory(BaseModel):
@@ -476,7 +507,7 @@ def add_vacation(vacation: AddVacation, current_user: dict = Depends(get_current
         )
 
     for v in vacations:
-        if (v["user_id"] == user_id
+        if (v["user_id"] == user_id and v["status"] != "rejected"
                 and v["start_date"] <= vacation.end_date
                 and vacation.start_date <= v["end_date"]):
             raise HTTPException(
@@ -488,7 +519,8 @@ def add_vacation(vacation: AddVacation, current_user: dict = Depends(get_current
         "id": next_id("vacations", vacations),
         "user_id": user_id,
         "start_date": vacation.start_date,
-        "end_date": vacation.end_date
+        "end_date": vacation.end_date,
+        "status": "approved" if current_user["role"] == "CEO" else "pending"
     }
     vacations.append(new_vacation)
 
@@ -498,6 +530,20 @@ def add_vacation(vacation: AddVacation, current_user: dict = Depends(get_current
 @app.get("/vacations/{vacation_id}", tags=["Отпуска"])
 def get_vacation(vacation_id: int, current_user: dict = Depends(get_current_user)):
     return vacation_with_user(find_vacation(vacation_id))
+
+
+@app.post("/vacations/{vacation_id}/approve", tags=["Отпуска"])
+def approve_vacation(vacation_id: int, ceo: dict = Depends(check_ceo)):
+    vacation = find_vacation(vacation_id)
+    vacation["status"] = "approved"
+    return vacation_with_user(vacation)
+
+
+@app.post("/vacations/{vacation_id}/reject", tags=["Отпуска"])
+def reject_vacation(vacation_id: int, ceo: dict = Depends(check_ceo)):
+    vacation = find_vacation(vacation_id)
+    vacation["status"] = "rejected"
+    return vacation_with_user(vacation)
 
 
 @app.delete("/vacations/{vacation_id}", tags=["Отпуска"])
@@ -565,19 +611,30 @@ def with_author(item: dict) -> dict:
     }
 
 
+def read_image(avatar: UploadFile | None) -> str | None:
+    if avatar is None or not avatar.filename:
+        return None
+    if not (avatar.content_type or "").startswith("image/"):
+        raise HTTPException(status_code=400, detail="Можно прикрепить только картинку")
+    data = avatar.file.read()
+    if len(data) > 2 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Картинка должна быть не больше 2 МБ")
+    return f"data:{avatar.content_type};base64,{base64.b64encode(data).decode()}"
+
+
+def find_post(post_id: int):
+    for post in posts:
+        if post["id"] == post_id:
+            return post
+    raise HTTPException(status_code=404, detail="Пост не найден")
+
+
 @app.post("/posts", status_code=status.HTTP_201_CREATED, tags=["Посты"])
 def add_post(
     post: Annotated[AddPost, Form()],
     user: dict = Depends(get_current_user)
 ):
-    image = None
-    if post.avatar is not None and post.avatar.filename:
-        if not (post.avatar.content_type or "").startswith("image/"):
-            raise HTTPException(status_code=400, detail="Можно прикрепить только картинку")
-        data = post.avatar.file.read()
-        if len(data) > 2 * 1024 * 1024:
-            raise HTTPException(status_code=400, detail="Картинка должна быть не больше 2 МБ")
-        image = f"data:{post.avatar.content_type};base64,{base64.b64encode(data).decode()}"
+    image = read_image(post.avatar)
 
     new_post = {
         "id": next_id("posts", posts),
@@ -598,6 +655,28 @@ def get_posts():
     return [with_author(p) for p in sorted(posts, key=lambda p: p["created_at"], reverse=True)]
 
 
+@app.patch("/posts/{post_id}", tags=["Посты"])
+def edit_post(
+    post_id: int,
+    changes: Annotated[AddPost, Form()],
+    user: dict = Depends(get_current_user)
+):
+    post = find_post(post_id)
+    check_owner_or_ceo(post, user, "посты")
+    post["name"] = changes.name
+    post["description"] = changes.description
+    post["image"] = read_image(changes.avatar) or post["image"]
+    return with_author(post)
+
+
+@app.delete("/posts/{post_id}", tags=["Посты"])
+def delete_post(post_id: int, user: dict = Depends(get_current_user)):
+    post = find_post(post_id)
+    check_owner_or_ceo(post, user, "посты")
+    posts.remove(post)
+    return {"message": "Пост удалён"}
+
+
 @app.post("/documents", status_code=status.HTTP_201_CREATED, tags=["Документы"])
 def add_documents(
     document: AddDocuments,
@@ -607,6 +686,8 @@ def add_documents(
         "id": next_id("documents", documents),
         "name": document.name,
         "content": document.content,
+        "category": document.category,
+        "file": document.file.model_dump() if document.file else None,
         "author_id": current_user["id"]
     }
 
@@ -656,6 +737,10 @@ def edit_document(
         document["name"] = changes.name
     if changes.content is not None:
         document["content"] = changes.content
+    if changes.category is not None:
+        document["category"] = changes.category
+    if changes.file is not None:
+        document["file"] = changes.file.model_dump()
 
     return with_author(document)
 
@@ -927,10 +1012,10 @@ def seed_test_data():
         })
 
     for i, vacation in enumerate(TEST_VACATIONS, start=1):
-        vacations.append({"id": i, **vacation})
+        vacations.append({"id": i, "status": "approved", **vacation})
 
     for i, document in enumerate(TEST_DOCUMENTS, start=1):
-        documents.append({"id": i, **document})
+        documents.append({"id": i, "category": "Общее", "file": None, **document})
 
     for i, name in enumerate(TEST_WIKI_CATEGORIES, start=1):
         wiki_categories.append({"id": i, "name": name})
@@ -956,10 +1041,20 @@ def seed_test_data():
             "updated_at": now
         })
 
-    for name, items in [("users", users), ("applications", applications), ("posts", posts),
-                        ("documents", documents), ("vacations", vacations),
-                        ("wiki_categories", wiki_categories), ("wiki_articles", wiki_articles)]:
+
+def remember_last_ids():
+    for name, items in collections().items():
         last_ids[name] = max((item["id"] for item in items), default=0)
 
 
-seed_test_data()
+if storage.is_empty():
+    seed_test_data()
+    storage.save(collections(), tokens)
+else:
+    storage.load(collections(), tokens)
+remember_last_ids()
+
+# Фронтенд раздаётся тем же сервером: http://127.0.0.1:8000/
+FRONTEND = Path(__file__).resolve().parent.parent / "frontend2"
+if FRONTEND.is_dir():
+    app.mount("/", StaticFiles(directory=FRONTEND, html=True), name="frontend")

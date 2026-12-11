@@ -19,15 +19,17 @@
 Нужен **Python 3.10+**.
 
 ```bash
-pip install "fastapi[standard]"
-fastapi dev backend/main.py
-```
-
-Если нужно без автоперезагрузки:
-
-```bash
+pip install -r requirements.txt
 python -m uvicorn main:app --app-dir backend --port 8000
 ```
+
+Нужны всего четыре пакета:
+- `fastapi` — сам бэкенд;
+- `uvicorn` — сервер;
+- `python-multipart` — формы и загрузка картинок;
+- `email-validator` — проверка почты.
+
+Для режима разработки с автоперезагрузкой добавьте к команде запуска `--reload`.
 
 Откройте **http://127.0.0.1:8000/**. Бэкенд отдаёт и API, и сам сайт.
 

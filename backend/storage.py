@@ -5,11 +5,12 @@ SQLite встроен в Python, поэтому отдельный сервер 
 запуске и заполняется тестовыми данными.
 """
 import json
+import os
 import sqlite3
 from datetime import date, datetime
 from pathlib import Path
 
-DB_PATH = Path(__file__).with_name("portal.db")
+DB_PATH = Path(os.environ.get("PORTAL_DB") or Path(__file__).with_name("portal.db"))
 
 TABLES = {
     "users": """
@@ -127,3 +128,13 @@ def save(collections: dict[str, list], tokens: dict[str, int]):
             connection.executemany("INSERT INTO tokens VALUES (?, ?)", tokens.items())
     finally:
         connection.close()
+
+
+def seed_version() -> int:
+    with connect() as connection:
+        return connection.execute("PRAGMA user_version").fetchone()[0]
+
+
+def set_seed_version(version: int):
+    with connect() as connection:
+        connection.execute(f"PRAGMA user_version = {int(version)}")

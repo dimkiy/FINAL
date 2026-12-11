@@ -1,6 +1,7 @@
-// Связь с backend (FastAPI). Если страница открыта с самого backend (порт 8000),
-// запросы идут на тот же адрес, иначе — на локальный сервер разработки.
-const API = location.port === '8000' ? '' : (localStorage.getItem('wampus-api') ?? 'http://127.0.0.1:8000');
+// Связь с backend (FastAPI). Обычно страницу отдаёт сам backend, и запросы идут
+// на тот же адрес. Если открыть её через Live Server или как файл — на порт 8000.
+const devServer = location.protocol === 'file:' || ['5500', '5501', '5508'].includes(location.port);
+const API = localStorage.getItem('wampus-api') ?? (devServer ? 'http://127.0.0.1:8000' : '');
 
 let token = sessionStorage.getItem('wampus-token');
 let user = null;
@@ -128,7 +129,8 @@ const toWiki = (a, history) => ({
 });
 
 function toPost(p) {
-  const type = p.image?.match(/^data:([^;]+)/)?.[1] ?? '';
+  const ext = {svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif'};
+  const type = p.image?.match(/^data:([^;]+)/)?.[1] ?? ext[p.image?.split('.').pop()?.toLowerCase()] ?? '';
   return {
     id: String(p.id), title: p.name, body: p.description, date: String(p.created_at).slice(0, 10),
     author: fullName(p.author_name, p.author_two_name), authorId: String(p.author_id),

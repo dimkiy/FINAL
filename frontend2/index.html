@@ -4,26 +4,45 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Портал сотрудников</title>
+  <script>
+    // Сразу применяем режим для слабовидящих, чтобы страница не мелькала в обычном виде.
+    try {
+      const a = JSON.parse(localStorage.getItem('wampus-a11y') || '{}');
+      if (a.on) Object.assign(document.documentElement.dataset, {
+        a11y: a.scheme || 'bw', a11ySize: a.size || '1', a11yImages: a.images || 'on',
+        a11ySpacing: a.spacing || '0', a11yFont: a.font || 'sans'
+      });
+    } catch {}
+  </script>
   <link rel="stylesheet" href="styles.css">
   <script src="api.js" defer></script>
   <link rel="stylesheet" href="widgets-build/portal.css">
   <script src="widgets-build/portal.js" defer></script>
   <link rel="stylesheet" href="resources.css">
   <link rel="stylesheet" href="tools.css">
+  <link rel="stylesheet" href="a11y.css">
   <script src="snow.js" defer></script>
   <script src="starborder.js" defer></script>
   <script src="upload.js" defer></script>
-  <script src="carousel.js" defer></script>
   <script src="resources.js" defer></script>
   <script src="sections.js" defer></script>
   <script src="leave.js" defer></script>
   <script src="reflective.js" defer></script>
   <script src="menu.js" defer></script>
   <script src="register.js" defer></script>
+  <script src="a11y.js" defer></script>
   <script src="app.js" defer></script>
   <script src="particles.js" defer></script>
 </head>
 <body>
+  <div id="a11y-panel" class="a11y-panel" role="region" aria-label="Настройки для слабовидящих" hidden>
+    <div class="a11y-group" role="group" aria-label="Размер шрифта"><span aria-hidden="true">Размер шрифта</span><button type="button" class="a11y-size" data-a11y-set="size" data-value="1" aria-label="Обычный шрифт">А</button><button type="button" class="a11y-size" data-a11y-set="size" data-value="2" aria-label="Крупный шрифт">А+</button><button type="button" class="a11y-size" data-a11y-set="size" data-value="3" aria-label="Очень крупный шрифт">А++</button></div>
+    <div class="a11y-group" role="group" aria-label="Цвет"><span aria-hidden="true">Цвет</span><button type="button" class="a11y-swatch" data-a11y-set="scheme" data-value="bw" aria-label="Чёрный текст на белом">Ц</button><button type="button" class="a11y-swatch" data-a11y-set="scheme" data-value="wb" aria-label="Белый текст на чёрном">Ц</button><button type="button" class="a11y-swatch" data-a11y-set="scheme" data-value="blue" aria-label="Тёмно-синий текст на голубом">Ц</button><button type="button" class="a11y-swatch" data-a11y-set="scheme" data-value="beige" aria-label="Коричневый текст на бежевом">Ц</button><button type="button" class="a11y-swatch" data-a11y-set="scheme" data-value="green" aria-label="Зелёный текст на тёмно-коричневом">Ц</button></div>
+    <div class="a11y-group" role="group" aria-label="Изображения"><span aria-hidden="true">Изображения</span><button type="button" class="" data-a11y-set="images" data-value="on" aria-label="Показывать изображения">Показать</button><button type="button" class="" data-a11y-set="images" data-value="off" aria-label="Скрыть изображения">Скрыть</button></div>
+    <div class="a11y-group" role="group" aria-label="Интервал"><span aria-hidden="true">Интервал</span><button type="button" class="" data-a11y-set="spacing" data-value="0" aria-label="Обычный интервал">Обычный</button><button type="button" class="" data-a11y-set="spacing" data-value="1" aria-label="Средний интервал">Средний</button><button type="button" class="" data-a11y-set="spacing" data-value="2" aria-label="Большой интервал">Большой</button></div>
+    <div class="a11y-group" role="group" aria-label="Шрифт"><span aria-hidden="true">Шрифт</span><button type="button" class="" data-a11y-set="font" data-value="sans" aria-label="Шрифт без засечек">Без засечек</button><button type="button" class="" data-a11y-set="font" data-value="serif" aria-label="Шрифт с засечками">С засечками</button></div>
+    <button type="button" class="a11y-exit" data-a11y-toggle>Обычная версия</button>
+  </div>
   <div id="snow" aria-hidden="true"></div>
   <svg class="goo-filter" aria-hidden="true">
     <filter id="goo">
@@ -33,6 +52,7 @@
     </filter>
   </svg>
   <section id="login-screen">
+    <button type="button" class="a11y-toggle a11y-toggle--login" data-a11y-toggle><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span>Версия для слабовидящих</span></button>
     <div class="login-brand">
       <strong></strong>
       <h1 class="particle-text">
@@ -153,6 +173,7 @@
           <input id="search" type="search" aria-label="Поиск по порталу"
                  placeholder="Поиск по порталу" autocomplete="off">
         </label>
+        <button type="button" class="a11y-toggle" data-a11y-toggle><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg><span>Для слабовидящих</span></button>
         <button id="theme" aria-label="Переключить тему"></button>
       </header>
       <section id="page"></section>

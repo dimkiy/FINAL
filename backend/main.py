@@ -1026,7 +1026,7 @@ def seed_test_data():
             "id": i,
             "name": post["name"],
             "description": post["description"],
-            "image": None,
+            "image": post.get("image"),
             "author_id": post["author_id"],
             "created_at": now - timedelta(hours=post["hours_ago"])
         })
@@ -1047,12 +1047,53 @@ def remember_last_ids():
         last_ids[name] = max((item["id"] for item in items), default=0)
 
 
+# Номер версии тестовых данных. Если его поднять, при запуске в уже существующую
+# базу добавятся новые тестовые посты и отпуска, а данные пользователей останутся.
+SEED_VERSION = 3
+
+
+def top_up_test_data():
+    now = datetime.now()
+    names = {p["name"] for p in posts}
+    for post in TEST_POSTS:
+        if post["name"] in names:
+            for old in posts:
+                if old["name"] == post["name"]:
+                    old["image"] = old["image"] or post.get("image")
+                    if len(old["description"]) < len(post["description"]):
+                        old["description"] = post["description"]
+            continue
+        posts.append({
+            "id": next_id("posts", posts),
+            "name": post["name"],
+            "description": post["description"],
+            "image": post.get("image"),
+            "author_id": post["author_id"] if get_user_or_none(post["author_id"]) else 1,
+            "created_at": now - timedelta(hours=post["hours_ago"])
+        })
+
+    for vacation in TEST_VACATIONS:
+        if get_user_or_none(vacation["user_id"]) is None:
+            continue
+        busy = any(
+            v["user_id"] == vacation["user_id"]
+            and v["start_date"] <= vacation["end_date"] and vacation["start_date"] <= v["end_date"]
+            for v in vacations
+        )
+        if not busy:
+            vacations.append({"id": next_id("vacations", vacations), "status": "approved", **vacation})
+
+
 if storage.is_empty():
     seed_test_data()
-    storage.save(collections(), tokens)
+    remember_last_ids()
 else:
     storage.load(collections(), tokens)
-remember_last_ids()
+    remember_last_ids()
+    if storage.seed_version() < SEED_VERSION:
+        top_up_test_data()
+storage.save(collections(), tokens)
+storage.set_seed_version(SEED_VERSION)
 
 # Фронтенд раздаётся тем же сервером: http://127.0.0.1:8000/
 FRONTEND = Path(__file__).resolve().parent.parent / "frontend2"

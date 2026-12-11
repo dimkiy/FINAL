@@ -83,6 +83,18 @@ function leaveForm() {
   </form>`;
 }
 
+function personChip(p) {
+  if (p?.avatar) return `<span class="avatar-chip"><img src="${esc(p.avatar)}" alt=""></span>`;
+  return `<span class="avatar-chip">${esc(initialsOf(p?.name ?? '?'))}</span>`;
+}
+
+// Сколько дней отпуска попадает в выбранный год.
+function daysInYear(l, year) {
+  const from = l.start > `${year}-01-01` ? l.start : `${year}-01-01`;
+  const to = l.end < `${year}-12-31` ? l.end : `${year}-12-31`;
+  return from > to ? 0 : leaveDays({start: from, end: to});
+}
+
 function leaveDetail(l) {
   const p = person(l.personId);
   const actions = [];
@@ -91,81 +103,139 @@ function leaveDetail(l) {
     actions.push(`<button class="button-ghost" data-leave-action="reject" data-id="${esc(l.id)}">Отклонить</button>`);
   }
   if (canManageLeave(l)) actions.push(`<button class="button-danger" data-leave-action="delete" data-id="${esc(l.id)}">Удалить</button>`);
-  return `<section class="card leave-detail" data-status="${l.status}">
+  return `<section class="card leave-detail" data-status="${l.status}" data-scroll-focus>
     <div class="leave-detail__who">
-      <span class="avatar-chip">${esc(initialsOf(p?.name ?? '?'))}</span>
-      <div><b>${esc(p?.name ?? 'Сотрудник')}</b><small>${esc(p?.department ?? '')}</small></div>
+      ${personChip(p)}
+      <div><b>${esc(p?.name ?? 'Сотрудник')}</b><small>${esc(p?.job ?? '')} · ${esc(p?.department ?? '')}</small></div>
+      <span class="status-pill" data-status="${l.status}">${LEAVE_STATUS[l.status]}</span>
     </div>
     <dl class="leave-detail__facts">
-      <div><dt>Период</dt><dd>${dateRu(l.start)} — ${dateRu(l.end)}</dd></div>
+      <div><dt>Начало</dt><dd>${esc(postDate(l.start))}</dd></div>
+      <div><dt>Окончание</dt><dd>${esc(postDate(l.end))}</dd></div>
       <div><dt>Длительность</dt><dd>${leaveDays(l)} ${plural(leaveDays(l), 'день', 'дня', 'дней')}</dd></div>
-      <div><dt>Статус</dt><dd><span class="status-dot" data-status="${l.status}"></span>${LEAVE_STATUS[l.status]}</dd></div>
     </dl>
     <div class="form-actions">${actions.join('')}<a class="button-ghost" href="#leave">Закрыть</a></div>
   </section>`;
 }
 
+function upcomingLeave(people) {
+  const today = localDate(new Date());
+  const ids = new Set(people.map(p => p.id));
+  const rows = db.leave
+    .filter(l => ids.has(l.personId) && l.status !== 'rejected' && l.end >= today)
+    .sort((a, b) => a.start.localeCompare(b.start))
+    .slice(0, 6);
+  if (!rows.length) return '';
+  return `<section class="card upcoming"><h2>Ближайшие отпуска</h2><div class="upcoming-grid">
+    ${rows.map(l => {
+      const p = person(l.personId);
+      const start = new Date(l.start + 'T12:00:00');
+      const now = l.start <= today;
+      return `<a class="upcoming-item" href="#leave/${esc(l.id)}" data-status="${l.status}">
+        <span class="upcoming-date"><b>${start.getDate()}</b><small>${start.toLocaleDateString('ru-RU', {month: 'short'}).replace('.', '')}</small></span>
+        <span class="upcoming-text">
+          <b>${esc(shortName(p?.name ?? 'Сотрудник'))}</b>
+          <small>${shortDate(l.start)} — ${shortDate(l.end)} · ${leaveDays(l)} ${plural(leaveDays(l), 'день', 'дня', 'дней')}</small>
+          <small class="upcoming-status"><i class="status-dot"></i>${now ? 'Сейчас в отпуске' : LEAVE_STATUS[l.status]}</small>
+        </span>
+      </a>`;
+    }).join('')}
+  </div></section>`;
+}
+
+let leaveFocus = '';
+
 function leaveView(selected = '') {
   const picked = db.leave.find(l => l.id === selected);
-  if (picked) {
+  // Год подстраиваем под выбранный отпуск только один раз — когда его открыли.
+  // Иначе переключатель года «отскакивал» обратно при каждой перерисовке.
+  if (picked && picked.id !== leaveFocus) {
     const startYear = Number(picked.start.slice(0, 4));
     const endYear = Number(picked.end.slice(0, 4));
     if (leaveYear < startYear || leaveYear > endYear) leaveYear = startYear;
   }
-  const departments = [...new Set(db.people.map(p => p.department))];
+  leaveFocus = picked?.id ?? '';
+
+  const thisYear = new Date().getFullYear();
+  const today = localDate(new Date());
+  const departments = [...new Set(db.people.map(p => p.department))].sort();
   const people = db.people.filter(p => !leaveDept || p.department === leaveDept);
-  const years = new Set([new Date().getFullYear(), leaveYear]);
-  for (const l of db.leave) years.add(Number(l.start.slice(0, 4)));
   const yearStart = `${leaveYear}-01-01`;
   const yearEnd = `${leaveYear}-12-31`;
+  const todayLeft = leaveYear === thisYear ? (monthPoint(today, leaveYear, false) / 12 * 100).toFixed(3) : null;
+  const todayLine = todayLeft === null ? '' : `<i class="gantt-today-line" style="left:${todayLeft}%"></i>`;
 
   const rows = people.map(p => {
-    const bars = db.leave
-      .filter(l => l.personId === p.id && l.start <= yearEnd && l.end >= yearStart)
-      .map(l => {
-        const from = monthPoint(l.start, leaveYear, false);
-        const to = monthPoint(l.end, leaveYear, true);
-        return `<a class="gantt-bar" href="#leave/${esc(l.id)}" data-status="${l.status}" ${l.id === selected ? 'aria-current="true"' : ''}
-          style="left:${(from / 12 * 100).toFixed(3)}%;width:${((to - from) / 12 * 100).toFixed(3)}%"
-          title="${esc(p.name)}: ${dateRu(l.start)} — ${dateRu(l.end)}, ${LEAVE_STATUS[l.status]}">
-          <span>${shortDate(l.start)} – ${shortDate(l.end)}</span></a>`;
-      }).join('');
+    const own = db.leave.filter(l => l.personId === p.id && l.start <= yearEnd && l.end >= yearStart);
+    const total = own.filter(l => l.status === 'approved').reduce((n, l) => n + daysInYear(l, leaveYear), 0);
+    const spans = own.map(l => ({l, from: monthPoint(l.start, leaveYear, false), to: monthPoint(l.end, leaveYear, true)}))
+      .sort((a, b) => a.from - b.from);
+    const bars = spans.map(({l, from, to}, i) => {
+      const cut = (l.start < yearStart ? ' is-cut-start' : '') + (l.end > yearEnd ? ' is-cut-end' : '');
+      const days = leaveDays(l);
+      const left = from / 12 * 100;
+      const width = (to - from) / 12 * 100;
+      // Короткий отпуск не вмещает даты — подпись ставим рядом с полосой, если есть место.
+      let label = '';
+      if (width < 10) {
+        const text = `${shortDate(l.start)} – ${shortDate(l.end)}`;
+        const next = spans[i + 1]?.from ?? 13;
+        const prev = spans[i - 1]?.to ?? -1;
+        if (to < 10.4 && next - to > 1.6) label = `<span class="gantt-label" style="left:calc(${(to / 12 * 100).toFixed(3)}% + 8px)">${text}</span>`;
+        else if (from > 1.6 && from - prev > 1.6) label = `<span class="gantt-label" style="right:calc(${(100 - left).toFixed(3)}% + 8px)">${text}</span>`;
+      }
+      return `<a class="gantt-bar${cut}" href="#leave/${esc(l.id)}" data-status="${l.status}" ${l.id === selected ? 'aria-current="true"' : ''}
+        style="left:${left.toFixed(3)}%;width:${width.toFixed(3)}%"
+        title="${esc(p.name)}: ${dateRu(l.start)} — ${dateRu(l.end)} (${days} ${plural(days, 'день', 'дня', 'дней')}), ${LEAVE_STATUS[l.status]}">
+        <span class="gantt-bar__dates">${shortDate(l.start)} – ${shortDate(l.end)}</span>
+        <span class="gantt-bar__days">${days} дн.</span></a>${label}`;
+    }).join('');
     return `<div class="gantt-row">
-      <div class="gantt-person">
-        <span class="avatar-chip">${esc(initialsOf(p.name))}</span>
+      <a class="gantt-person" href="#people/${esc(p.id)}">
+        ${personChip(p)}
         <div><b>${esc(shortName(p.name))}</b><small>${esc(p.department)}</small></div>
-      </div>
-      <div class="gantt-track">${bars}</div>
+        ${total ? `<span class="gantt-total" title="Согласовано дней отпуска в ${leaveYear} году">${total}<small>дн.</small></span>` : ''}
+      </a>
+      <div class="gantt-track">${todayLine}${bars}</div>
     </div>`;
+  }).join('');
+
+  const months = MONTHS.map((m, i) => {
+    const current = leaveYear === thisYear && i === new Date().getMonth();
+    return `<span ${current ? 'aria-current="date"' : ''}>${m}</span>`;
   }).join('');
 
   return pageHead('График отпусков', 'Планирование отпусков сотрудников',
       `<a class="button-primary" href="#leave/new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Запланировать отпуск</a>`) +
     (selected === 'new' ? leaveForm() : '') +
     leaveStats(people) +
-    `<div class="gantt-tools">
-      <select id="leave-year" aria-label="Год">${[...years].sort().map(y => `<option ${y === leaveYear ? 'selected' : ''}>${y}</option>`).join('')}</select>
-      <div class="gantt-nav">
-        <button type="button" class="icon-round" data-year-step="-1" aria-label="Предыдущий год"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
-        <span>Январь — Декабрь ${leaveYear}</span>
-        <button type="button" class="icon-round" data-year-step="1" aria-label="Следующий год"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+    `<section class="gantt-card">
+      <header class="gantt-card__head">
+        <div class="year-switch" role="group" aria-label="Год">
+          <button type="button" data-year-step="-1" aria-label="Предыдущий год"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+          <b aria-live="polite">${leaveYear}</b>
+          <button type="button" data-year-step="1" aria-label="Следующий год"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
+        </div>
+        ${leaveYear !== thisYear ? `<button type="button" class="link-button" data-year-today>Вернуться в ${thisYear}</button>` : ''}
+        <select id="leave-unit" aria-label="Подразделение"><option value="">Все подразделения</option>${departments.map(d => `<option ${leaveDept === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
+      </header>
+      <div class="gantt" role="table" aria-label="График отпусков на ${leaveYear} год">
+        <div class="gantt-row gantt-row--head">
+          <div class="gantt-person">Сотрудник</div>
+          <div class="gantt-months">${months}${todayLeft === null ? '' : `<i class="gantt-today" style="left:${todayLeft}%">Сегодня</i>`}</div>
+        </div>
+        ${rows || '<p class="gantt-empty">В этом подразделении нет сотрудников.</p>'}
       </div>
-      <select id="leave-unit" aria-label="Подразделение"><option value="">Все подразделения</option>${departments.map(d => `<option ${leaveDept === d ? 'selected' : ''}>${esc(d)}</option>`).join('')}</select>
-    </div>
-    <div class="gantt" role="table" aria-label="График отпусков на ${leaveYear} год">
-      <div class="gantt-row gantt-row--head">
-        <div class="gantt-person">Сотрудник / Отдел</div>
-        <div class="gantt-months">${MONTHS.map(m => `<span>${m}</span>`).join('')}</div>
-      </div>
-      ${rows || '<p class="gantt-empty">В этом подразделении нет сотрудников.</p>'}
-    </div>
-    <footer class="gantt-legend">
-      <span><i data-status="approved"></i>Отпуск согласован</span>
-      <span><i data-status="pending"></i>Ожидает согласования</span>
-      <span><i data-status="rejected"></i>Отклонён</span>
-      <small>Нажмите на период, чтобы посмотреть подробности</small>
-    </footer>` +
-    (picked ? leaveDetail(picked) : '');
+      <footer class="gantt-legend">
+        <span><i data-status="approved"></i>Согласован</span>
+        <span><i data-status="pending"></i>Ожидает согласования</span>
+        <span><i data-status="rejected"></i>Отклонён</span>
+        ${todayLeft === null ? '' : '<span><i class="is-today"></i>Сегодня</span>'}
+        <small>Нажмите на период, чтобы открыть подробности</small>
+      </footer>
+    </section>` +
+    (picked ? leaveDetail(picked) : '') +
+    upcomingLeave(people);
 }
 
 document.addEventListener('change', event => {
@@ -182,9 +252,9 @@ document.addEventListener('change', event => {
 
 document.addEventListener('click', async event => {
   if (!user) return;
-  const step = event.target.closest('[data-year-step]');
+  const step = event.target.closest('[data-year-step], [data-year-today]');
   if (step) {
-    leaveYear += Number(step.dataset.yearStep);
+    leaveYear = step.dataset.yearStep ? leaveYear + Number(step.dataset.yearStep) : new Date().getFullYear();
     render();
     return;
   }
@@ -239,3 +309,12 @@ document.addEventListener('submit', async event => {
     button.disabled = false;
   }
 });
+
+// На узком экране график прокручивается: показываем сразу текущий месяц.
+function scrollGanttToToday() {
+  const gantt = document.querySelector('.gantt');
+  const today = gantt?.querySelector('.gantt-today');
+  if (!today || gantt.scrollWidth <= gantt.clientWidth) return;
+  const shift = today.getBoundingClientRect().left - gantt.getBoundingClientRect().left;
+  gantt.scrollLeft += shift - gantt.clientWidth * 0.6;
+}

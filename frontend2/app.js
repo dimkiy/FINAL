@@ -174,16 +174,31 @@ function render() {
   $('#login-screen').hidden = true;
   $('#workspace').hidden = false;
   updateMenu(query ? '' : route);
-  mountPosts();
   mountReflective();
+  scrollGanttToToday();
   setMenuCount('profile', user.admin ? db.applications.filter(a => a.status === 'pending').length : 0);
+  const top = db.people.filter(p => p.avatar).slice(0, 3);
+  if (a11yOn()) {
+    // В версии для слабовидящих — простые карточки вместо 3D-виджета.
+    const host = $('#team-cards');
+    if (host) host.innerHTML = top.map(p => `<a class="person-tile" href="#people/${esc(p.id)}">
+      ${photoOf(p, 'person-tile__photo')}<b>${esc(p.name)}</b><small>${esc(p.job)}</small>
+      <span class="person-tile__dept">${esc(p.department)}</span></a>`).join('');
+    return;
+  }
   window.portalWidgets?.mount({
-    people: db.people.filter(p => p.avatar).slice(0, 3),
+    people: top,
     onContact(employee) {
       location.hash = 'people/' + employee.id;
     }
   });
 }
+
+window.onA11yChange = () => {
+  snow.set({paused: a11yOn()});
+  if (user) render();
+};
+snow.set({paused: a11yOn()});
 
 $('#logout').onclick = async () => {
   await logout();
@@ -205,7 +220,13 @@ async function boot() {
 
 boot();
 
-window.addEventListener('hashchange',()=>{ $('#search').value=''; render(); scrollTo(0,0); });
+window.addEventListener('hashchange',()=>{
+  $('#search').value='';
+  render();
+  const focus=document.querySelector('[data-scroll-focus]');
+  if(focus) focus.scrollIntoView({block:'nearest',behavior:'smooth'});
+  else scrollTo(0,0);
+});
 $('#search').addEventListener('input',render);
 $('#nav').addEventListener('click',event=>{
   const link=event.target.closest('a');

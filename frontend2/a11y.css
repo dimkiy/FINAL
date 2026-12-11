@@ -1,0 +1,191 @@
+/* ---------- Кнопка включения ---------- */
+.a11y-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--panel);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.a11y-toggle:hover { border-color: var(--muted); }
+.a11y-toggle svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.toolbar .a11y-toggle { margin-left: auto; }
+.toolbar .a11y-toggle + #theme { margin-left: 0; }
+.a11y-toggle--login { position: absolute; top: 16px; right: 16px; z-index: 5; }
+#login-screen { position: relative; }
+@media (max-width: 760px) { .toolbar .a11y-toggle span { display: none; } }
+
+/* ---------- Панель настроек ---------- */
+.a11y-panel {
+  position: relative;
+  z-index: 100;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 22px;
+  padding: 12px 20px;
+  border-bottom: 3px solid var(--a-fg);
+}
+.a11y-panel[hidden] { display: none; }
+.a11y-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.a11y-group > span { margin-right: 4px; font-weight: 700; }
+.a11y-panel button {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 2px solid var(--a-fg);
+  border-radius: 6px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.a11y-size[data-value="2"] { font-size: 1.2em !important; }
+.a11y-size[data-value="3"] { font-size: 1.45em !important; }
+.a11y-exit { margin-left: auto; }
+/* Образцы цветовых схем показывают свои цвета, а выбранный обведён рамкой */
+html[data-a11y] .a11y-swatch { font-size: 1.15em !important; }
+html[data-a11y] .a11y-swatch[data-value="bw"] { background-color: #fff !important; color: #000 !important; border-color: #000 !important; }
+html[data-a11y] .a11y-swatch[data-value="wb"] { background-color: #000 !important; color: #fff !important; border-color: #fff !important; }
+html[data-a11y] .a11y-swatch[data-value="blue"] { background-color: #9dd1ff !important; color: #063462 !important; border-color: #063462 !important; }
+html[data-a11y] .a11y-swatch[data-value="beige"] { background-color: #f7f3d6 !important; color: #4d4b43 !important; border-color: #4d4b43 !important; }
+html[data-a11y] .a11y-swatch[data-value="green"] { background-color: #3b2716 !important; color: #a9e44d !important; border-color: #a9e44d !important; }
+html[data-a11y] .a11y-swatch[aria-pressed="true"] { outline: 4px solid var(--a-fg) !important; outline-offset: 3px; }
+
+/* ---------- Цветовые схемы ---------- */
+html[data-a11y] { --a-bg: #fff; --a-fg: #000; color-scheme: light; }
+html[data-a11y="wb"] { --a-bg: #000; --a-fg: #fff; color-scheme: dark; }
+html[data-a11y="blue"] { --a-bg: #9dd1ff; --a-fg: #063462; color-scheme: light; }
+html[data-a11y="beige"] { --a-bg: #f7f3d6; --a-fg: #4d4b43; color-scheme: light; }
+html[data-a11y="green"] { --a-bg: #3b2716; --a-fg: #a9e44d; color-scheme: dark; }
+
+/* Переменные темы указывают на цвета схемы — так их подхватывают и иконки */
+html[data-a11y] {
+  --bg: var(--a-bg); --panel: var(--a-bg); --side: var(--a-bg); --field: var(--a-bg);
+  --line: var(--a-fg); --text: var(--a-fg); --muted: var(--a-fg); --accent: var(--a-fg);
+  --ink: var(--a-bg); --link: var(--a-fg); --spot: transparent;
+  --ok: var(--a-fg); --danger: var(--a-fg); --danger-text: var(--a-fg);
+}
+
+/* Два цвета на всё: без градиентов, теней, размытия и полупрозрачных подложек */
+html[data-a11y] body,
+html[data-a11y] body *:not(svg, svg *, img, canvas, video) {
+  border-color: var(--a-fg) !important;
+  background-color: var(--a-bg) !important;
+  background-image: none !important;
+  color: var(--a-fg) !important;
+  box-shadow: none !important;
+  text-shadow: none !important;
+  filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-a11y] svg { color: var(--a-fg); }
+
+/* Без анимаций: конечное состояние показывается сразу */
+html[data-a11y] *, html[data-a11y] *::before, html[data-a11y] *::after {
+  animation-duration: .001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: .001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Декоративные эффекты выключены */
+html[data-a11y] :is(#snow, #workspace-rays, .particle-text__canvas, .star-border__light, .gooey-search__goo, .media-frame__bg, .branched-menu__marker) { display: none !important; }
+html[data-a11y] .particle-text > span { opacity: 1 !important; }
+html[data-a11y] #theme { display: none !important; }
+html[data-a11y] :is(.toolbar .a11y-toggle, .a11y-toggle--login) { display: none !important; }
+
+/* Понятные границы у полей и кнопок, заметный фокус, подчёркнутые ссылки */
+html[data-a11y] :where(input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select, textarea, button, .button-primary, .button-ghost, .button-danger) {
+  border: 2px solid var(--a-fg) !important;
+}
+html[data-a11y] :where(.card, .leave-stat, .gantt-card, .upcoming-item, .person-tile, .news-card__cover, .media-frame, .resource-row) { border: 2px solid var(--a-fg) !important; }
+html[data-a11y] :focus-visible { outline: 3px solid var(--a-fg) !important; outline-offset: 3px !important; }
+html[data-a11y] main a:not(.button-primary, .button-ghost, .button-danger, .gantt-bar) { text-decoration: underline !important; }
+html[data-a11y] main a:not(.button-primary, .button-ghost, .button-danger, .gantt-bar) * { text-decoration: inherit !important; }
+
+/* Выбранные пункты — инверсией цветов */
+html[data-a11y] body :is([aria-current="page"], [aria-pressed="true"]),
+html[data-a11y] body :is([aria-current="page"], [aria-pressed="true"]) *,
+html[data-a11y] .star-choice input:checked + span,
+html[data-a11y] .star-choice input:checked + span * {
+  background-color: var(--a-fg) !important;
+  color: var(--a-bg) !important;
+}
+html[data-a11y] .a11y-swatch[aria-pressed="true"] * { background-color: transparent !important; color: inherit !important; }
+
+/* ---------- Статусы и график отпусков: форма вместо цвета ---------- */
+html[data-a11y] .status-dot { width: 12px; height: 12px; border: 2px solid var(--a-fg) !important; background-color: var(--a-fg) !important; }
+html[data-a11y] .status-dot[data-status="pending"], html[data-a11y] [data-status="pending"] .status-dot { background-color: var(--a-bg) !important; }
+html[data-a11y] .status-dot[data-status="rejected"], html[data-a11y] [data-status="rejected"] .status-dot { border-style: dotted !important; background-color: var(--a-bg) !important; }
+html[data-a11y] :is(.status-pill, .leave-detail) { border: 2px solid var(--a-fg) !important; }
+
+html[data-a11y] .gantt-track {
+  background-image: linear-gradient(to right, var(--a-fg) 1px, transparent 1px) !important;
+  background-position: -1px 0 !important;
+  background-size: calc(100% / 12) 100% !important;
+}
+html[data-a11y] .gantt-bar { border: 2px solid var(--a-fg) !important; background-color: var(--a-fg) !important; color: var(--a-bg) !important; }
+html[data-a11y] .gantt-bar * { background-color: transparent !important; color: inherit !important; }
+html[data-a11y] .gantt-bar:is([data-status="pending"], [data-status="rejected"]) { background-color: var(--a-bg) !important; color: var(--a-fg) !important; }
+html[data-a11y] .gantt-bar[data-status="pending"] { border: 3px dashed var(--a-fg) !important; }
+html[data-a11y] .gantt-bar[data-status="rejected"] { border: 3px dotted var(--a-fg) !important; text-decoration: line-through !important; }
+html[data-a11y] .gantt-bar[aria-current="true"] { outline: 3px solid var(--a-fg) !important; outline-offset: 3px !important; }
+html[data-a11y] .gantt-legend i { border: 2px solid var(--a-fg) !important; background-color: var(--a-fg) !important; }
+html[data-a11y] .gantt-legend i[data-status="pending"] { border-style: dashed !important; background-color: var(--a-bg) !important; }
+html[data-a11y] .gantt-legend i[data-status="rejected"] { border-style: dotted !important; background-color: var(--a-bg) !important; }
+html[data-a11y] .gantt-legend i.is-today { width: 3px; border: 0 !important; }
+html[data-a11y] .gantt-today-line { width: 3px; background-color: var(--a-fg) !important; opacity: 1; }
+html[data-a11y] .gantt-today { background-color: var(--a-fg) !important; color: var(--a-bg) !important; }
+html[data-a11y] .gantt-label { color: var(--a-fg) !important; background-color: transparent !important; }
+
+/* Простая карточка сотрудника вместо 3D-карточек */
+.a11y-person { display: grid; justify-items: center; gap: 10px; padding: 20px; border: 2px solid var(--a-fg); border-radius: 12px; text-align: center; }
+.a11y-person .person-tile__photo { width: 140px; height: 140px; font-size: 2.4rem; }
+.a11y-person small { display: block; }
+
+/* ---------- Размер шрифта ---------- */
+html[data-a11y-size="2"] { font-size: 125%; }
+html[data-a11y-size="3"] { font-size: 150%; }
+
+/* ---------- Интервалы ---------- */
+html[data-a11y-spacing="1"] body * { letter-spacing: .05em !important; word-spacing: .12em !important; line-height: 1.75 !important; }
+html[data-a11y-spacing="2"] body * { letter-spacing: .1em !important; word-spacing: .25em !important; line-height: 2 !important; }
+
+/* ---------- Гарнитура ---------- */
+html[data-a11y-font="sans"] body, html[data-a11y-font="sans"] body * { font-family: Arial, Helvetica, sans-serif !important; }
+html[data-a11y-font="serif"] body, html[data-a11y-font="serif"] body * { font-family: "Times New Roman", Times, Georgia, serif !important; }
+
+/* ---------- Без изображений ---------- */
+html[data-a11y-images="off"] :is(img, video, canvas) { display: none !important; }
+html[data-a11y-images="off"] .news-card__cover,
+html[data-a11y-images="off"] .media-frame { display: none !important; }
+
+/* ---------- Исправления раскладки при крупном шрифте ---------- */
+/* Декоративные подложки экрана входа рисуются псевдоэлементами */
+html[data-a11y] .login-brand::before, html[data-a11y] .login-brand::after { display: none !important; }
+/* У полей входа рамка уже есть у обёртки */
+html[data-a11y] .inputForm input { border: 0 !important; }
+html[data-a11y] .gooey-search__icon { z-index: 1; stroke: var(--a-fg) !important; }
+/* Текст переносится, а не обрезается многоточием */
+html[data-a11y] :is(.branched-menu__label, .gantt-person b, .gantt-person small, .resource-text b, .resource-text small, .upcoming-text b, .upcoming-text small, #identity b, #identity small) {
+  overflow: visible !important;
+  white-space: normal !important;
+  text-overflow: clip !important;
+}
+html[data-a11y-size="2"] #workspace { grid-template-columns: 270px minmax(0, 1fr); }
+html[data-a11y-size="3"] #workspace { grid-template-columns: 310px minmax(0, 1fr); }
+html[data-a11y-size="2"] .gantt-row { grid-template-columns: 300px minmax(760px, 1fr); }
+html[data-a11y-size="3"] .gantt-row { grid-template-columns: 340px minmax(860px, 1fr); }
+@media (max-width: 760px) {
+  html[data-a11y] #workspace { grid-template-columns: 1fr; }
+  .a11y-panel { gap: 8px 14px; padding: 10px 12px; }
+}
+@media (max-width: 560px) {
+  html[data-a11y] .gantt-row { grid-template-columns: 150px minmax(620px, 1fr); }
+}

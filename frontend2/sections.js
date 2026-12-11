@@ -6,45 +6,82 @@ const recordFields = {
 };
 
 const kinds = {posts:'Пост', docs:'Документ', wiki:'База знаний', people:'Сотрудник', leave:'Отпуск'};
-const backLinks = {posts:['home','Главная'], docs:['docs','Документы'], wiki:['wiki','База знаний'], people:['people','Сотрудники'], leave:['leave','Отпуска']};
+const backLinks = {posts:['posts','Новости'], docs:['docs','Документы'], wiki:['wiki','База знаний'], people:['people','Сотрудники'], leave:['leave','Отпуска']};
 const uploads = {posts:'image/*', docs:''};
 
-let postCarousel = null;
 let reflectiveCards = [];
 
-function postSlide(p, i) {
-  const art = isImage(p.file)
+const leafIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19c0-8 5-13 14-14-1 9-6 14-14 14Z"/><path d="M5 19 13 11"/></svg>';
+
+function postDate(iso, withYear = true) {
+  const options = withYear ? {day: 'numeric', month: 'long', year: 'numeric'} : {day: 'numeric', month: 'long'};
+  return new Date(iso + 'T12:00:00').toLocaleDateString('ru-RU', options).replace(' г.', '');
+}
+
+function excerpt(text, length = 150) {
+  const plain = String(text ?? '').replace(/\s+/g, ' ').trim();
+  return plain.length > length ? plain.slice(0, length).replace(/\s+\S*$/, '') + '…' : plain;
+}
+
+function postCover(p) {
+  return isImage(p.file)
     ? `<img src="${esc(p.file.data)}" alt="" draggable="false">`
-    : '<span class="story-art" aria-hidden="true"><i></i><i></i><i></i></span>';
-  return `<article class="post-slide" data-tone="${i % 3}">
-    <div class="post-slide__art">${art}</div>
-    <div class="post-slide__copy">
-      <small>${esc(dateRu(p.date))} · ${esc(p.author)}</small>
-      <strong>${esc(p.title)}</strong>
-      <p>${esc(p.body)}</p>
-      <a class="post-slide__open" href="#posts/${esc(p.id)}">Читать полностью</a>
-    </div>
-  </article>`;
+    : `<span class="news-cover-empty">${leafIcon}</span>`;
+}
+
+function newsCard(p) {
+  return `<a class="news-card" href="#posts/${esc(p.id)}">
+    <span class="news-card__cover">${postCover(p)}</span>
+    <b class="news-card__title">${esc(p.title)}</b>
+    <span class="news-card__text">${esc(excerpt(p.body))}</span>
+    <time datetime="${esc(p.date)}">${esc(postDate(p.date))}</time>
+  </a>`;
+}
+
+function newsList(rows, title) {
+  return `<div class="news-list" role="complementary"><h2>${esc(title)}</h2>
+    ${rows.map(p => `<a href="#posts/${esc(p.id)}"><time datetime="${esc(p.date)}">${esc(postDate(p.date, false))}</time><span>${esc(p.title)}</span></a>`).join('') || '<p>Других новостей пока нет.</p>'}
+  </div>`;
 }
 
 function newsFeed() {
+  const rows = db.posts;
+  const body = rows.length
+    ? `<div class="news-layout">
+        <div class="news-grid">${rows.slice(0, 2).map(newsCard).join('')}</div>
+        ${newsList(rows.slice(2, 7), 'Ещё новости')}
+      </div>`
+    : emptyState('Новостей пока нет', 'Расскажите коллегам о чём-нибудь первым.');
   return `<section class="news-feed">
-    <header class="news-head"><h2>Посты компании</h2>${management('posts')}</header>
-    ${db.posts.length ? '<div id="post-carousel"></div>' : '<p>Публикаций пока нет.</p>'}
+    <header class="news-head"><h2>Свежие новости</h2>
+      <div class="news-head__tools">${rows.length > 2 ? '<a class="link-button" href="#posts">Все новости</a>' : ''}${management('posts')}</div>
+    </header>
+    ${body}
   </section>`;
 }
 
-function mountPosts() {
-  postCarousel?.destroy();
-  postCarousel = null;
-  const host = $('#post-carousel');
-  if (!host) return;
-  const narrow = host.clientWidth < 640;
-  postCarousel = window.Carousel(host, db.posts.map(postSlide), {
-    baseWidth: 980, aspectRatio: narrow ? 0.78 : 2.2, gap: 18, radius: 16, effect: 'tilt',
-    indicator: 'bars', arrows: true, autoplay: true, autoplayDelay: 6000, pauseOnHover: true,
-    loop: true, label: 'Посты компании'
-  });
+function newsPage() {
+  const n = db.posts.length;
+  return pageHead('Новости', `${n} ${plural(n, 'публикация', 'публикации', 'публикаций')}`, management('posts')) +
+    (n ? `<div class="news-grid news-grid--page">${db.posts.map(newsCard).join('')}</div>` : emptyState('Новостей пока нет', 'Добавьте первую публикацию.'));
+}
+
+function postPage(p) {
+  const others = db.posts.filter(x => x.id !== p.id).slice(0, 6);
+  return crumbs('posts') + `<div class="detail-layout">
+      <article class="card detail post-detail">
+        <span class="kicker">Новости</span>
+        <h1>${esc(p.title)}</h1>
+        <div class="post-meta">
+          <span class="avatar-chip">${esc(initialsOf(p.author || '?'))}</span>
+          <div><b>${esc(p.author)}</b><small>${esc(postDate(p.date))}</small></div>
+        </div>
+        <div class="detail-toolbar">${star('posts', p.id)}${management('posts', p.id, p)}</div>
+        ${attachment(p.file)}
+        <p class="body-text detail-text">${esc(p.body)}</p>
+      </article>
+      ${newsList(others, 'Свежие новости')}
+    </div>`;
 }
 
 function idNumber(id) {
@@ -69,6 +106,11 @@ function mountReflective() {
   for (const host of document.querySelectorAll('[data-reflective]')) {
     const p = person(host.dataset.reflective);
     if (!p) continue;
+    if (a11yOn()) {
+      host.innerHTML = `<div class="a11y-person">${photoOf(p, 'person-tile__photo')}<b>${esc(p.name)}</b>
+        <small>${esc(p.job)} · ${esc(p.department)}</small><small>${onLeaveNow(p) ? 'В отпуске' : 'На работе'}</small></div>`;
+      continue;
+    }
     const away = onLeaveNow(p);
     reflectiveCards.push(window.ReflectiveCard(host, {
       name: p.name,
@@ -90,7 +132,10 @@ function isImage(file) {
 
 function attachment(file) {
   if (!file?.data) return '';
-  if (isImage(file)) return `<img class="attachment-image" src="${esc(file.data)}" alt="${esc(file.name)}">`;
+  if (isImage(file)) return `<figure class="media-frame">
+    <img class="media-frame__bg" src="${esc(file.data)}" alt="" aria-hidden="true">
+    <img class="media-frame__img" src="${esc(file.data)}" alt="${esc(file.name)}">
+  </figure>`;
   return `<a class="attachment-file" href="${esc(file.data)}" download="${esc(file.name)}">
     <span class="resource-icon">${navIcon('docs')}</span>
     <span class="resource-text"><b>${esc(file.name)}</b><small>${fileSize(file.size)} · скачать</small></span>
@@ -239,12 +284,13 @@ function related(type,row) {
   if(type==='wiki') rows=db.wiki.filter(w=>w.category===row.category && w.id!==row.id);
   if(type==='posts') rows=db.posts.filter(p=>p.id!==row.id).slice(0,5);
   const title={docs:'Ещё в папке',wiki:'Ещё в категории',posts:'Другие посты'}[type];
-  return `<aside class="card detail-aside"><h2>${title}</h2>${rows.length?`<div class="resource-list">${rows.map(r=>entry(type,r)).join('')}</div>`:'<p>Больше ничего нет.</p>'}</aside>`;
+  return `<div class="card detail-aside" role="complementary"><h2>${title}</h2>${rows.length?`<div class="resource-list">${rows.map(r=>entry(type,r)).join('')}</div>`:'<p>Больше ничего нет.</p>'}</div>`;
 }
 
 function detailPage(type,row) {
   if(!row) return crumbs(type)+emptyState('Не найдено','Возможно, запись удалили.');
   if(type==='people') return personPage(row);
+  if(type==='posts') return postPage(row);
   const kicker=[kinds[type],subtitle(type,row)].filter(Boolean).join(' · ');
   const history=type==='wiki'&&row.history?.length
     ? `<details class="detail-history"><summary>История изменений · ${row.history.length}</summary>${row.history.map(v=>`<article><small>${esc(v.at)} · ${esc(v.author)}</small><h3>${esc(v.title)}</h3><p class="body-text">${esc(v.body)}</p></article>`).join('')}</details>` : '';
@@ -298,6 +344,7 @@ function portalSection(path) {
   if(route==='home') return dashboard();
   if(route==='people') return peopleGrid();
   if(route==='profile') return profileView();
+  if(route==='posts') return newsPage();
   return sectionContent(route);
 }
 

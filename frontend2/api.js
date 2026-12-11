@@ -3,6 +3,38 @@
 const devServer = location.protocol === 'file:' || ['5500', '5501', '5508'].includes(location.port);
 const API = localStorage.getItem('wampus-api') ?? (devServer ? 'http://127.0.0.1:8000' : '');
 
+// Демо-режим: на GitHub Pages сервера нет, запросы обрабатывает demo.js прямо в браузере.
+// Включить локально можно, добавив ?demo к адресу (выключить — ?demo=off).
+const demoFlag = new URLSearchParams(location.search).get('demo');
+if (demoFlag !== null) {
+  if (demoFlag === 'off') localStorage.removeItem('wampus-demo');
+  else localStorage.setItem('wampus-demo', '1');
+}
+const DEMO = location.hostname.endsWith('github.io') || localStorage.getItem('wampus-demo') === '1';
+let demoModule = null;
+
+// demo.js подключается обычным скриптом только в демо-режиме.
+function loadDemo() {
+  demoModule ??= new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'demo.js';
+    script.onload = () => resolve(window.WampusDemo);
+    script.onerror = reject;
+    document.head.append(script);
+  });
+  return demoModule;
+}
+
+async function send(path, method, headers, payload, body, form) {
+  if (!DEMO) {
+    const response = await fetch(API + path, {method, headers, body: payload});
+    return {ok: response.ok, status: response.status, data: await response.json().catch(() => null)};
+  }
+  const {demoRequest} = await loadDemo();
+  const result = await demoRequest(path, {method, token, body, form});
+  return {ok: result.status < 400, ...result};
+}
+
 let token = sessionStorage.getItem('wampus-token');
 let user = null;
 
@@ -58,11 +90,11 @@ async function api(path, {method = 'GET', body, form, names} = {}) {
   }
   let response;
   try {
-    response = await fetch(API + path, {method, headers, body: payload});
+    response = await send(path, method, headers, payload, body, form);
   } catch {
-    throw new ApiError('Сервер недоступен. Запустите backend: fastapi dev backend/main.py', 0);
+    throw new ApiError(DEMO ? 'Не удалось загрузить демо-данные' : 'Сервер недоступен. Запустите backend: fastapi dev backend/main.py', 0);
   }
-  const data = await response.json().catch(() => null);
+  const data = response.data;
   if (!response.ok) {
     if (response.status === 401 && token && path !== '/login') {
       dropSession();
@@ -209,4 +241,15 @@ const removePaths = {posts: '/posts/', docs: '/documents/', wiki: '/wiki/article
 async function removeRecord(type, id) {
   await api(removePaths[type] + id, {method: 'DELETE'});
   await refresh();
+}
+
+// В демо-версии показываем пометку и кнопку сброса данных к исходным.
+if (DEMO) {
+  const note = document.querySelector('#demo-note');
+  if (note) note.hidden = false;
+  document.querySelector('#demo-reset')?.addEventListener('click', async () => {
+    (await loadDemo()).resetDemo();
+    dropSession();
+    location.reload();
+  });
 }

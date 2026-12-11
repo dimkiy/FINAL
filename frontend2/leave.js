@@ -318,3 +318,22 @@ function scrollGanttToToday() {
   const shift = today.getBoundingClientRect().left - gantt.getBoundingClientRect().left;
   gantt.scrollLeft += shift - gantt.clientWidth * 0.6;
 }
+
+// Подписи на полосах: даты, если влезают, иначе только число дней.
+// Один замер ширины дорожки вместо container queries на каждой полосе — так дешевле для браузера.
+function fitGanttBars() {
+  const track = document.querySelector('.gantt-track');
+  if (!track) return;
+  const width = track.clientWidth;
+  for (const bar of document.querySelectorAll('.gantt-bar')) {
+    const px = parseFloat(bar.style.width) / 100 * width;
+    bar.classList.toggle('is-compact', px < 130);
+    bar.classList.toggle('is-tiny', px < 34);
+  }
+}
+
+let ganttResize = 0;
+addEventListener('resize', () => {
+  cancelAnimationFrame(ganttResize);
+  ganttResize = requestAnimationFrame(fitGanttBars);
+});

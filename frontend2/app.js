@@ -63,6 +63,7 @@ function currentRoute() {
 }
 
 const snow = window.PixelSnow($('#snow'), {density: 0.3, flakeSize: 0.9, glow: 0.6, fade: 0.1});
+window.perfMode?.onChange(eco => snow.set(eco ? {maxFps: 30, dpr: 1} : {maxFps: 0, dpr: undefined}));
 const starButtons = ['#login-form .button-submit', '#register-form .button-submit'].map(selector =>
   window.StarBorder($(selector), {radius: 10, thickness: 1.5, duration: 4, glow: 0.8, sparkle: true, stars: 2})
 );
@@ -175,6 +176,7 @@ function render() {
   $('#workspace').hidden = false;
   updateMenu(query ? '' : route);
   mountReflective();
+  fitGanttBars();
   scrollGanttToToday();
   setMenuCount('profile', user.admin ? db.applications.filter(a => a.status === 'pending').length : 0);
   const top = db.people.filter(p => p.avatar).slice(0, 3);
@@ -227,7 +229,9 @@ window.addEventListener('hashchange',()=>{
   if(focus) focus.scrollIntoView({block:'nearest',behavior:'smooth'});
   else scrollTo(0,0);
 });
-$('#search').addEventListener('input',render);
+// Поиск перерисовывает страницу после короткой паузы в наборе, а не на каждую букву.
+let searchTimer=0;
+$('#search').addEventListener('input',()=>{ clearTimeout(searchTimer); searchTimer=setTimeout(render,120); });
 $('#nav').addEventListener('click',event=>{
   const link=event.target.closest('a');
   if(link && $('#search').value){ $('#search').value=''; if(location.hash===link.hash) render(); }

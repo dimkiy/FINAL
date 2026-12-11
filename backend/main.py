@@ -1,4 +1,5 @@
-from fastapi import FastAPI, HTTPException, status, UploadFile, Depends, Form
+from fastapi import FastAPI, HTTPException, status, UploadFile, Depends, Form, Response
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
@@ -39,6 +40,10 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"]
 )
+
+
+# Сжатие ответов: JSON, скрипты и стили уходят в 3–5 раз меньше по объёму.
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 
 @app.middleware("http")
@@ -602,6 +607,59 @@ def get_user_card(user_id: int, current_user: dict = Depends(get_current_user)):
     }
 
 
+def media_url(kind: str, item_id: int, data: str) -> str:
+    # Версия в адресе меняется вместе с содержимым — поэтому браузер может кэшировать файл навсегда.
+    return f"/media/{kind}/{item_id}?v={hashlib.md5(data.encode()).hexdigest()[:10]}"
+
+
+def decode_data_url(data: str) -> tuple[str, bytes]:
+    head, _, body = data.partition(",")
+    mime = head.removeprefix("data:").split(";")[0] or "application/octet-stream"
+    return mime, base64.b64decode(body)
+
+
+def public_post(post: dict) -> dict:
+    """Картинка поста отдаётся отдельным кэшируемым файлом, а не base64 внутри JSON."""
+    result = with_author(post)
+    if (post.get("image") or "").startswith("data:"):
+        result["image"] = media_url("posts", post["id"], post["image"])
+    return result
+
+
+def public_document(document: dict) -> dict:
+    result = with_author(document)
+    file = document.get("file")
+    if file and str(file.get("data", "")).startswith("data:"):
+        result["file"] = {**file, "data": media_url("documents", document["id"], file["data"])}
+    return result
+
+
+MEDIA_CACHE = {"Cache-Control": "public, max-age=31536000, immutable"}
+
+
+@app.get("/media/posts/{post_id}", tags=["Посты"])
+def post_image(post_id: int):
+    post = find_post(post_id)
+    if not (post.get("image") or "").startswith("data:"):
+        raise HTTPException(status_code=404, detail="У поста нет загруженной картинки")
+    mime, content = decode_data_url(post["image"])
+    return Response(content, media_type=mime, headers=MEDIA_CACHE)
+
+
+@app.get("/media/documents/{document_id}", tags=["Документы"])
+def document_file(document_id: int, token: str):
+    # Ссылку открывает браузер (картинка или скачивание), заголовок авторизации он не передаст,
+    # поэтому токен приходит параметром.
+    if get_user_or_none(tokens.get(token)) is None:
+        raise HTTPException(status_code=401, detail="Нужно войти в систему")
+    document = find_document(document_id)
+    file = document.get("file")
+    if not file or not str(file.get("data", "")).startswith("data:"):
+        raise HTTPException(status_code=404, detail="У документа нет файла")
+    mime, content = decode_data_url(file["data"])
+    return Response(content, media_type=file.get("type") or mime, headers={"Cache-Control": "private, max-age=31536000, immutable"})
+
+
 def with_author(item: dict) -> dict:
     author = get_user_or_none(item["author_id"])
     return {
@@ -647,12 +705,12 @@ def add_post(
 
     posts.append(new_post)
 
-    return with_author(new_post)
+    return public_post(new_post)
 
 
 @app.get("/posts", tags=["Посты"])
 def get_posts():
-    return [with_author(p) for p in sorted(posts, key=lambda p: p["created_at"], reverse=True)]
+    return [public_post(p) for p in sorted(posts, key=lambda p: p["created_at"], reverse=True)]
 
 
 @app.patch("/posts/{post_id}", tags=["Посты"])
@@ -666,7 +724,7 @@ def edit_post(
     post["name"] = changes.name
     post["description"] = changes.description
     post["image"] = read_image(changes.avatar) or post["image"]
-    return with_author(post)
+    return public_post(post)
 
 
 @app.delete("/posts/{post_id}", tags=["Посты"])
@@ -693,7 +751,7 @@ def add_documents(
 
     documents.append(new_document)
 
-    return with_author(new_document)
+    return public_document(new_document)
 
 
 @app.get("/documents", tags=["Документы"])
@@ -714,14 +772,14 @@ def get_documents(
     if author_id:
         result = [d for d in result if d["author_id"] == author_id]
 
-    return [with_author(d) for d in result]
+    return [public_document(d) for d in result]
 
 
 @app.get("/documents/{document_id}", tags=["Документы"])
 def see_documents(document_id: int, current_user: dict = Depends(get_current_user)):
     document = find_document(document_id)
 
-    return with_author(document)
+    return public_document(document)
 
 
 @app.patch("/documents/{document_id}", tags=["Документы"])
@@ -742,7 +800,7 @@ def edit_document(
     if changes.file is not None:
         document["file"] = changes.file.model_dump()
 
-    return with_author(document)
+    return public_document(document)
 
 
 @app.delete("/documents/{document_id}", tags=["Документы"])
@@ -790,6 +848,7 @@ def add_wiki_category(category: AddWikiCategory, current_user: dict = Depends(ge
 def get_wiki_articles(
     category_id: int | None = None,
     search: str | None = None,
+    with_history: bool = False,
     current_user: dict = Depends(get_current_user)
 ):
     result = wiki_articles
@@ -804,6 +863,9 @@ def get_wiki_articles(
             if text in a["title"].lower() or text in a["content"].lower()
         ]
 
+    if with_history:
+        # История всех статей одним запросом, вместо отдельного запроса на каждую статью.
+        return [{**article_with_details(a), "history": article_history(a["id"])} for a in result]
     return [article_with_details(a) for a in result]
 
 
@@ -871,7 +933,10 @@ def edit_wiki_article(
 @app.get("/wiki/articles/{article_id}/history", tags=["База знаний (Wiki)"])
 def get_wiki_article_history(article_id: int, current_user: dict = Depends(get_current_user)):
     find_wiki_article(article_id)
+    return article_history(article_id)
 
+
+def article_history(article_id: int) -> list[dict]:
     result = []
     for h in wiki_history:
         if h["article_id"] == article_id:

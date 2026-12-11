@@ -300,7 +300,7 @@ const DEFAULTS = {
   color: '#ffffff', variant: 'snowflake', density: 0.5, speed: 1, wind: 0.25, sway: 0.5,
   flakeSize: 1, pixelSize: 3, depth: 0.6, brightness: 1, glow: 0.8, twinkle: 0.35,
   accumulate: false, mouseInteraction: true, intro: true, fade: 0, opacity: 1,
-  lightMode: false, paused: false, dpr: undefined
+  lightMode: false, paused: false, dpr: undefined, maxFps: 0
 };
 
 const normalize = P => ({
@@ -323,7 +323,8 @@ const normalize = P => ({
   opacity: clamp(P.opacity, 0, 1),
   lightMode: P.lightMode,
   paused: P.paused,
-  dpr: P.dpr
+  dpr: P.dpr,
+  maxFps: Math.max(0, Number(P.maxFps) || 0)
 });
 
 function start(container, canvas, settings) {
@@ -682,6 +683,12 @@ function start(container, canvas, settings) {
     raf = 0;
     if (!visible || document.hidden) return;
     const s = settings.value;
+    // Ограничение частоты кадров (эко-режим на слабых устройствах): пропускаем лишние кадры,
+    // а скорость падения не меняется, потому что шаг времени считается от прошлой отрисовки.
+    if (s.maxFps && last && now - last < 1000 / s.maxFps - 4) {
+      raf = requestAnimationFrame(frame);
+      return;
+    }
     const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
     last = now;
     const moving = !s.paused && !reduce;

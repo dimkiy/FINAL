@@ -93,7 +93,7 @@ async function logout() {
 
 // ---- Перевод ответов backend в формат, с которым работают страницы ----
 
-const avatars = {1: 'photos/wampus.png', 2: 'photos/p3.jpg', 3: 'photos/p2.jpg', 4: 'photos/p1.jpg'};
+const avatars = {1: 'photos/wampus.webp', 2: 'photos/p3.jpg', 3: 'photos/p2.jpg', 4: 'photos/p1.jpg'};
 const shortLabel = label => String(label ?? '').replace(/\s*\(.*\)$/, '');
 const labelOf = (list, value) => shortLabel(list.find(item => item.value === value)?.label ?? value);
 const fullName = (first, last) => [last, first].filter(Boolean).join(' ');
@@ -113,8 +113,12 @@ const toLeave = v => ({
   id: String(v.id), personId: String(v.user_id), start: v.start_date, end: v.end_date, status: v.status
 });
 
+// Файлы с сервера приходят ссылкой /media/... — её открывает браузер, поэтому токен идёт в адресе.
+const mediaLink = url => API + url + (url.includes('?') ? '&' : '?') + 'token=' + encodeURIComponent(token ?? '');
+
 const toDoc = d => ({
-  id: String(d.id), title: d.name, body: d.content, category: d.category, file: d.file,
+  id: String(d.id), title: d.name, body: d.content, category: d.category,
+  file: d.file && String(d.file.data).startsWith('/media/') ? {...d.file, data: mediaLink(d.file.data)} : d.file,
   authorId: String(d.author_id), author: fullName(d.author_name, d.author_two_name)
 });
 
@@ -130,11 +134,12 @@ const toWiki = (a, history) => ({
 
 function toPost(p) {
   const ext = {svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif'};
-  const type = p.image?.match(/^data:([^;]+)/)?.[1] ?? ext[p.image?.split('.').pop()?.toLowerCase()] ?? '';
+  const media = p.image?.startsWith('/media/');
+  const type = media ? 'image/upload' : p.image?.match(/^data:([^;]+)/)?.[1] ?? ext[p.image?.split('.').pop()?.toLowerCase()] ?? '';
   return {
     id: String(p.id), title: p.name, body: p.description, date: String(p.created_at).slice(0, 10),
     author: fullName(p.author_name, p.author_two_name), authorId: String(p.author_id),
-    file: p.image ? {name: 'Картинка', type, size: 0, data: p.image} : null
+    file: p.image ? {name: 'Картинка', type, size: 0, data: media ? API + p.image : p.image} : null
   };
 }
 
@@ -144,19 +149,23 @@ const toApplication = a => ({
 });
 
 // Загружает всё, что нужно страницам, одним заходом.
+// Справочники должностей и подразделений не меняются — их грузим один раз.
 async function refresh() {
-  const me = await api('/me');
-  const [people, leave, docs, articles, posts, positions, departments, categories, applications] = await Promise.all([
-    api('/users'), api('/vacations'), api('/documents'), api('/wiki/articles'), api('/posts'),
-    api('/positions'), api('/departments'), api('/wiki/categories'),
-    me.role === 'CEO' ? api('/ceo/applications') : []
+  // Роль уже известна после первого входа, поэтому заявки можно запросить параллельно со всем остальным.
+  const knownAdmin = user?.admin;
+  const [me, people, leave, docs, articles, posts, positions, departments, categories, early] = await Promise.all([
+    api('/me'), api('/users'), api('/vacations'), api('/documents'), api('/wiki/articles?with_history=true'), api('/posts'),
+    db.positions.length ? db.positions : api('/positions'),
+    db.departments.length ? db.departments : api('/departments'),
+    api('/wiki/categories'),
+    knownAdmin ? api('/ceo/applications').catch(() => null) : null
   ]);
-  const histories = await Promise.all(articles.map(a => api(`/wiki/articles/${a.id}/history`)));
+  const applications = early ?? (me.role === 'CEO' ? await api('/ceo/applications') : []);
   Object.assign(db, {positions, departments, wikiCategories: categories});
   db.people = people.map(toPerson);
   db.leave = leave.map(toLeave);
   db.docs = docs.map(toDoc);
-  db.wiki = articles.map((a, i) => toWiki(a, histories[i]));
+  db.wiki = articles.map(a => toWiki(a, a.history ?? []));
   db.posts = posts.map(toPost);
   db.applications = applications.map(toApplication);
   user = {personId: String(me.id), admin: me.role === 'CEO', email: me.email};
